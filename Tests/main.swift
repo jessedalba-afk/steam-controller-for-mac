@@ -14,7 +14,6 @@ func model(_ layer:Layer) -> Orbit {
     // These tests must behave identically after changing settings or profiles.
     o.inputField={nil}
     o.bindings = Bindings()
-    o.padDpad = .items
     o.padConfirmation = .space
     o.miniPlayer=false
     o.macDpad = .items
@@ -567,27 +566,21 @@ do {
 }
 
 do {
-    var hover=PadHover()
-    for (bits,x,y) in [(2048,8,0),(4096,-8,0),(8192,0,-8),(1024,0,8)] {
-        let step=hover.move(sample(bits),at:1,modifier:16384,tap:8)
-        precondition(step == CGPoint(x:x,y:y))
-        precondition(hover.move(sample(bits),at:1.01,modifier:16384) == .zero)
+    let o=model(.ipad)
+    o.miniPlayer=true;o.padFullscreen = .docked
+    var t=1.0, sent=[PadShortcut]()
+    o.shortcutTime={t}
+    o.sendToPad={sent.append($0);return true}
+    tap(o,Physical.y.bit)
+    for key in [Physical.left,.right,.up,.down] {
+        o.input(sample(key.bit))
+        precondition(!o.pad.held(0x3c00) && o.remoteSelection.active)
+        o.input(Pad())
     }
-    var dist=0.0
-    for i in 0...60 {dist+=hover.move(sample(2048),at:2+Double(i)*0.015,modifier:16384).x}
-    precondition(dist>300)
-    for bits in [0,1,128,2048|16384,2048|128,2048|1] {precondition(hover.move(sample(bits),at:3,modifier:16384) == .zero)}
-    print("PASS   D-pad hover, ramp, release, Select modifier and A/R4 click isolation")
-    for size in [8.0,44,96,128] {
-        var stepped=PadHover()
-        precondition(stepped.move(sample(2048),at:1,modifier:16384,tap:size).x==size)
-        for i in 1...20 {
-            precondition(stepped.move(sample(2048),at:1+Double(i)*0.01,modifier:16384,tap:size) == .zero)
-        }
-        _=stepped.move(Pad(),at:1.21,modifier:16384,tap:size)
-        precondition(stepped.move(sample(2048),at:1.22,modifier:16384,tap:size).x==size)
-    }
-    print("PASS   Adjustable iPad D-pad tap steps once and rearms after release")
+    for i in 0...80 {t=2+Double(i)*0.01;o.input(sample(1024))}
+    o.input(Pad());tap(o,1)
+    precondition(sent == [.tab,.left,.right,.up,.down,.down,.play])
+    print("PASS   D-pad always navigates focus, Y advances a section and video holds scroll without repeated selection")
 }
 
 do {
@@ -741,11 +734,10 @@ do {
             o.remoteSelection.moved(CGPoint(x:6,y:0))
             o.input(sample(control.bit));precondition(SharedPointer.buttons(o.pad)==1)
             o.input(Pad());precondition(sent.last == .down)
-            o.padDpad = .pointer
             o.input(sample(Physical.up.bit))
-            precondition(o.pad.held(Physical.up.bit) && !o.remoteSelection.active)
+            precondition(!o.pad.held(Physical.up.bit) && o.remoteSelection.active)
             o.input(Pad())
-            precondition(sent == [.tab,.play,.down])
+            precondition(sent == [.tab,.play,.down,.up])
         }
     }
     print("PASS   iPad A/R4 activate once without clicking, release, section change and pointer fallback")
@@ -767,11 +759,11 @@ do {
     o.sendToPad={sent.append($0);return true}
     o.cards.arm(at:now())
     tap(o,Physical.up.bit)
-    precondition(o.cards.active && sent.isEmpty)
+    precondition(o.cards.active && sent == [.up])
     tap(o,Physical.b.bit)
-    precondition(!o.cards.active && sent == [.home])
+    precondition(!o.cards.active && sent == [.up,.home])
     tap(o,Physical.b.bit)
-    precondition(sent == [.home,.back])
+    precondition(sent == [.up,.home,.back])
     print("PASS   Repeated card swipes require fresh hover, D-pad stays local to switcher and B exits")
 }
 
@@ -1164,7 +1156,7 @@ do {
         p.scroll=0.09;p.py=0.09;o.input(p)
         o.input(sample(65536));o.input(Pad())
     }
-    precondition(commands == [.mute,.volume(2),.volume(-1),.volume(2),.volume(-1)])
+    precondition(commands == [.mute,.volume(2),.volume(-1)])
     commands=[]
     for mask in [128,384,0x20180,0x60180,0x60180,0x20180,128,0] {
         t+=0.021;o.input(sample(mask))
@@ -1266,12 +1258,11 @@ do {
 }
 do {
     let o=model(.ipad)
-    o.padDpad = .pointer
     var actions=[PadShortcut]()
     o.sendToPad={actions.append($0);return true}
     tap(o,0x80000);tap(o,512)
-    precondition(actions == [.back,.forward])
-    print("PASS   iPad Pointer retains browser history while Clickable items uses section navigation")
+    precondition(actions == [.previous,.tab])
+    print("PASS   Bumpers always move through iPad sections")
 }
 
 do {
@@ -1319,7 +1310,7 @@ do {
 do {
     var feed=FeedScroll()
     precondition(feed.sample(sample(1024),at:0) == .wait)
-    precondition(feed.sample(Pad(),at:0.07) == .step(1024))
+    precondition(feed.sample(Pad(),at:0.07) == .pass)
     precondition(feed.sample(Pad(),at:0.08) == .pass)
     for direction in [8192,1024] {
         var packets=[UInt8]()
@@ -1337,7 +1328,7 @@ do {
     precondition(feed.sample(Pad(),at:1.07) == .pass)
     precondition(feed.sample(sample(1024),at:1.1) == .wait)
     precondition(feed.sample(Pad(),at:1.4) == .pass)
-    print("PASS   Pointer taps step once, holds scroll without drifting and modifiers cancel pending movement")
+    print("PASS   Vertical taps send no wheel packets, holds scroll and modifiers cancel pending movement")
 }
 
 do {
@@ -1357,11 +1348,11 @@ do {
     o.padFullscreen = .docked
     var gestures=[PointerGesture]()
     o.testGesture={gestures.append($0);return true}
-    o.padDpad = .pointer
     tap(o,o.viewMask|8)
-    precondition(o.padDpad == .items && o.padConfirmation == .files)
+    precondition(o.padConfirmation == .files)
     tap(o,o.viewMask|8)
     precondition(o.padConfirmation == .space && gestures.isEmpty)
+    o.notePlayerMotion(CGPoint(x:80,y:0))
     tap(o,o.viewMask);tap(o,o.viewMask)
     o.input(sample(o.viewMask));o.iPadSelectDown=now()-0.8;o.input(Pad())
     precondition(gestures==[.videoUp,.videoDown,.videoDown])
@@ -1399,8 +1390,8 @@ do {
     precondition(keys==[.controlCenter,.controlCenter] && actions.isEmpty)
     var left=sample(65536|0x2000000)
     o.input(left);left.scroll=0.22;o.input(left);o.input(Pad())
-    precondition(actions==[.volume(2)])
-    print("PASS   iPad right-pad volume toggles exactly once per Steam hold, left pad retains Mac volume")
+    precondition(actions.isEmpty)
+    print("PASS   iPad right-pad volume toggles exactly once per Steam hold, vertical left-pad travel never changes volume")
 }
 do {
     func wheel(_ speed:Double,_ reverse:Bool,_ horizontal:Bool=false)->Int {
@@ -1425,7 +1416,13 @@ do {
     o.testGesture={gestures.append($0);return true}
     o.sendToPad={keys.append($0);return true}
     o.shortcutTime={t}
+    o.notePlayerMotion(CGPoint(x:120,y:0))
     tap(o,8192);tap(o,1);tap(o,2)
+    o.notePlayerMotion(CGPoint(x:2,y:1))
+    tap(o,o.viewMask)
+    precondition(gestures.isEmpty && o.lastAction.hasPrefix("Aim inside"))
+    o.notePlayerMotion(CGPoint(x:70,y:0))
+    tap(o,2)
     precondition(gestures == [.miniPlayer] && keys == [.up,.play])
     o.input(sample(2));t+=0.52;o.input(sample(2));t+=0.9;o.input(sample(2));o.input(Pad())
     precondition(keys == [.up,.play,.tab,.tab] && gestures == [.miniPlayer])
@@ -1446,6 +1443,7 @@ do {
     var t=10.0,gestures=[PointerGesture]()
     o.shortcutTime={t};o.testGesture={gestures.append($0);return true}
     o.miniPlayer=true;o.padFullscreen = .docked
+    o.notePlayerMotion(CGPoint(x:80,y:0))
     func swipe(_ points:[Double],dx:Double=0,step:Double=0.04) {
         o.input(Pad())
         var p=sample(0x2000000)
@@ -1514,4 +1512,27 @@ do {
     o.input(pair);o.input(Pad())
     precondition(results == ["pad photo","pad movie","mac photo"])
     print("PASS   Start + Select targets iPad screenshots and movies and cancels on a display crossing")
+}
+
+do {
+    precondition(Mac.seekKey(bundle:"com.google.Chrome",title:"Video - YouTube",forward:true)==37)
+    precondition(Mac.seekKey(bundle:"com.apple.Safari",title:"Video - YouTube",forward:false)==38)
+    precondition(Mac.seekKey(bundle:"com.apple.QuickTimePlayerX",title:"clip",forward:false)==123)
+    for remote in [false,true] {
+        let o=model(remote ? .ipad:.desk)
+        var t=1.0,commands=[ControllerCommand](),keys=[PadShortcut]()
+        o.shortcutTime={t}
+        o.testCommand={commands.append($0)}
+        o.sendToPad={keys.append($0);return true}
+        o.mission={preconditionFailure("Unexpected Mission Control")}
+        var p=sample(65536|0x2000000|0x200000)
+        o.input(p)
+        for (x,y) in [(0.01,0.01),(0.23,0.05),(0.5,0.35),(0.23,0.4)] {
+            t+=0.11;p.leftX=x;p.scroll=y;o.input(p)
+        }
+        o.input(sample(65536));o.input(Pad())
+        if remote {precondition(keys == [.right,.right,.left] && commands.isEmpty)}
+        else {precondition(commands == [.seek(true),.seek(true),.seek(false)] && keys.isEmpty)}
+    }
+    print("PASS   Steam + horizontal left pad seeks both ways without volume, Home or Mission Control")
 }

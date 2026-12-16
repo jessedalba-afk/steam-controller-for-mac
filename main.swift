@@ -171,6 +171,7 @@ final class App:NSObject, NSApplicationDelegate, NSWindowDelegate {
     for text in ["Muted","Volume  ·  -1%","Volume  ·  101%","Volume  ·  05%","Volume  ·  5% extra"] {
         precondition(VolumeIndicator.level(text)==nil)
     }
+    precondition(PadArtwork.recording.size == PadArtwork.controller.size && PadArtwork.recording.isTemplate)
     let menu=NSMenu()
     App.fillMenu(menu,target:nil,detail:"Disconnected",battery:nil,recording:nil)
     let resting=menu.items[0].view!.frame.size
@@ -200,7 +201,6 @@ final class App:NSObject, NSApplicationDelegate, NSWindowDelegate {
     o.dictationTarget={nil}
     o.bindings=Bindings()
     o.macDpad = .items
-    o.padDpad = .items
     o.padFullscreen = .swipe
     o.access=true
     o.hid.ready=true

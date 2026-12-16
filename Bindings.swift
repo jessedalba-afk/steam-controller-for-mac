@@ -1,7 +1,8 @@
 import SwiftUI
 
 enum MacDpad:String,CaseIterable {case items="Clickable items", arrows="Arrow keys"}
-enum IPadDpad:String,CaseIterable {case items="Clickable items", pointer="Pointer"}
+// Accept Pointer only when decoding older profile archives.
+enum IPadDpad:String {case items="Clickable items", pointer="Pointer"}
 enum PadConfirmation:String,CaseIterable {
     case files="Files (⌘O)", filesDown="Files (⌘↓)"
     case enter="Return", space="Space", enterFocus="Return then Tab", spaceFocus="Space then Tab"
@@ -67,7 +68,7 @@ enum Physical:String,CaseIterable,Codable {
         case .mac:
             captions=[.a:"Click or confirm",.b:"Back or Escape",.x:"Backspace",.y:"Show keyboard",.start:"Play or pause",.select:"Fullscreen",.steam:"Mission Control",.center:"Dictation / quick launch",.lb:"Browser back",.rb:"Browser forward",.rt:"Click and drag",.lt:"Right-click",.l3:"Click",.r3:"Click / hold for precision",.leftPad:"Right-click",.rightPad:"Click and drag",.l4:"Forward",.l5:"Back"]
         case .ipad:
-            captions=[.a:"Click or activate",.b:"Lower video / Back",.x:"Backspace",.y:"Change D-pad mode",.start:"Play or pause",.select:"Fullscreen",.steam:"iPad action / app switcher",.center:"Dictation",.lb:"Previous section",.rb:"Next section",.rt:"Click and drag",.lt:"Right-click",.l3:"Click",.r3:"Click / hold for precision",.leftPad:"Right-click",.rightPad:"Click and drag",.l4:"Forward",.l5:"Back"]
+            captions=[.a:"Click or activate",.b:"Lower video / Back",.x:"Backspace",.y:"Next section",.start:"Play or pause",.select:"Fullscreen",.steam:"iPad action / app switcher",.center:"Dictation",.lb:"Previous section",.rb:"Next section",.rt:"Click and drag",.lt:"Right-click",.l3:"Click",.r3:"Click / hold for precision",.leftPad:"Right-click",.rightPad:"Click and drag",.l4:"Forward",.l5:"Back"]
         case .board:
             captions=[.a:"Type selection",.b:"Dismiss keyboard",.x:"Backspace",.y:"Space",.start:"Return",.select:"Tab",.steam:"Mission Control",.center:"Dictation / quick launch",.lb:"Shift",.rb:"Symbols",.rt:"Caret right",.lt:"Caret left",.l3:"Caps Lock",.r3:"Caps Lock",.leftPad:"Type left selection",.rightPad:"Type right selection",.l4:"Copy",.l5:"Paste"]
         case .game:

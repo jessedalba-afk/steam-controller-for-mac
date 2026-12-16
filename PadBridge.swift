@@ -194,6 +194,7 @@ struct CardDismissal {
     enum Tap {case ordinary,wait,drag}
     mutating func arm(at time:Double) {opened=time;distance=0;lastMove=nil}
     mutating func cancel() {opened=nil;distance=0;lastMove=nil}
+    mutating func clearAim() {distance=0;lastMove=nil}
     func settled(at time:Double) -> Bool {
         guard let lastMove else {return false}
         return distance>=8 && time-lastMove>=0.32

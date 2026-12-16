@@ -109,8 +109,9 @@ Choose **Reopen app** after changing permissions. If a switch is missing, use **
 | Goal | Shortcut |
 | --- | --- |
 | Mute or unmute the Mac | Hold Steam and tap ••• |
-| Adjust Mac volume | With the pointer on Mac, hold Steam and slide up or down on the right pad. Steam + left pad adjusts Mac volume from either screen. |
-| Adjust iPad volume (0.0.2) | With the pointer on iPad, hold Steam and slide up or down on the right pad to toggle Control Center. Release Steam, aim at the speaker slider with the right stick, then hold RT and move the stick up or down. |
+| Seek in a video | Focus the player. Hold Steam and immediately slide left or right on the left pad. YouTube in a Mac browser uses J and L. Other players and iPad use the arrow keys. If the outline moves instead, the app is using arrows for navigation. |
+| Adjust Mac volume | With the pointer on Mac, hold Steam and slide up or down on the right pad. |
+| Adjust iPad volume | With the pointer on iPad, hold Steam and slide up or down on the right pad to toggle Control Center. Release Steam, aim at the speaker slider with the right stick, then hold RT and move the stick up or down. |
 | Take a screenshot | Press Start and Select together, then release promptly. |
 | Record the screen | Hold Start + Select together for 0.8 seconds, then release. Press the pair again to stop. Recordings are silent. |
 | Toggle manual Game mode | Hold Start + Select + B together for one second. Press all three together to avoid a capture. |
@@ -118,7 +119,7 @@ Choose **Reopen app** after changing permissions. If a switch is missing, use **
 Move the pointer to the screen you want before pressing the buttons. Keep it there until the capture starts. The entire display is included, even notifications. Find PNG screenshots and silent MOV files in **Settings → Capture → Open folder** or `~/Movies/Steam Controller` on your Mac. Press the pair again to stop recording even after moving back to the other device.
 
 - **Mac.** Allow Screen Recording if prompted, reopen the app and retry.
-- **iPad in 0.0.2.** Connect one unlocked iPad by USB, tap **Trust** and close any QuickTime or iPad preview using it. Move the pointer onto iPad. The first time, macOS asks for **Camera** because it treats a tethered screen as a video input. Allow it and press the buttons again. The app only accepts an iPad display and uses no microphone. If it cannot reach the iPad, it cancels. The controller can stay on Bluetooth. Protected video may appear blank.
+- **iPad.** Connect one unlocked iPad by USB, tap **Trust** and close any QuickTime or iPad preview using it. Move the pointer onto iPad. The first time, macOS asks for **Camera** because it treats a tethered screen as a video input. Allow it and press the buttons again. The app only accepts an iPad display and uses no microphone. If it cannot reach the iPad, it cancels. The controller can stay on Bluetooth. Protected video may appear blank.
 
 **Battery and feedback.** Look for battery warnings at 15% and 5% when the controller reports its charge. In **Settings → Pointer & haptics**, try the left, right and paired feedback tests, then adjust slide feedback while moving a thumb slowly. Click the menu bar controller and choose **Find controller** for a short haptic Rickroll. Reopen the menu and choose **Stop tune** to end it. It needs a connected, awake controller. Listen near the couch.
 
@@ -194,25 +195,25 @@ The helper checks the app’s signature. After a rebuild, with the same paths se
 
 ### Practice on the Dock and in Files
 
-On iPad, turn on **Settings → Accessibility → Keyboards & Typing → Full Keyboard Access**. In the Mac app, choose **iPad → D-pad → Clickable items**. Look for the focus outline when you press a direction. In 0.0.2, with the pointer on iPad, hold **Select** and tap **Y** to switch A between **Space** for ordinary controls and **Files (⌘O)** for folders.
+On iPad, turn on **Settings → Accessibility → Keyboards & Typing → Full Keyboard Access**. Look for the focus outline when you press a direction. With the pointer on iPad, hold **Select** and tap **Y** to switch A between **Space** for ordinary controls and **Files (⌘O)** for folders.
 
-- **Select an app.** In **Clickable items**, hold **Right** to focus a section. Tap the D-pad one step at a time. **A / R4** sends Space by default. Inside a folder, look for the first highlighted app and press A again. **B / R5** goes back one step where the app supports history. After you move the pointer, A clicks at the pointer.
+- **Select an app.** Hold **Right** to focus a section. Tap the D-pad one step at a time. **A / R4** sends Space by default. Inside a folder, look for the first highlighted app and press A again. **B / R5** goes back one step where the app supports history. After you move the pointer, A clicks at the pointer.
 - **Open a folder.** In the Mac app, choose **iPad → A / R4 selects with → Files (⌘O)**. In Files, highlight a folder with the D-pad and press A. Check the location at the top of the window. If it stays put, try **Files (⌘↓)**. Return can rename the folder. Universal Control does not identify the active iPad app, so switch back to Space for general navigation.
 - **Switch panes.** Open Files. From the file grid, press **LB** for the previous section, usually the sidebar. Use Up or Down, then A to select a location. Press **RB** to return to the grid. Holding Left or Right also moves between sections. iPadOS determines focus order.
 - **Highlight moves but A fails.** Check [Full Keyboard Access](https://support.apple.com/guide/ipad/control-ipad-with-an-external-keyboard-ipad5f765d6f/ipados) and try **iPad → A / R4 selects with → Return** if your app ignores Space. The choices ending in Tab advance focus after every selection, including inside apps.
-- **No target appears.** Press **Y** for Pointer mode. Set **iPad → Button actions → Tap distance** so one horizontal D-pad tap moves roughly one Dock icon. Hold to glide. Press A to click.
-- **Adjust speed.** Use **Select + Up / Down**. At 1× the app uses the Mac movement calculations, though iPadOS acceleration can still feel different. Tap distance only affects D-pad steps.
+- **No target appears.** Press **Y** or **RB** for the next section. Some YouTube layouts highlight an entire feed. In that case, use the right stick or right pad for a particular thumbnail. The D-pad always moves keyboard focus. With **Video with Dock** and **Space**, hold Up or Down to scroll.
+- **Adjust speed.** Use **Select + Up / Down**. At 1× the app uses the Mac movement calculations, though iPadOS acceleration can still feel different.
 - **Swipe between pages.** Use the left stick or left pad. Lift or recenter before changing direction. On the first Home page, press **Select + Left** to help keep Widgets closed. Press **Select + Right** to restore unrestricted scrolling inside an app.
 
 ### Dictate, watch and close
 
-**Choose a YouTube video.** Set **A / R4 selects with** to **Space**. Press **RB** until the recommendations have the focus outline. Use the D-pad to highlight a video and press **A** to open it. The list scrolls as you move through it. Use **LB** to return to the previous section.
+**Choose a YouTube video.** Set **A / R4 selects with** to **Space**. Press **RB** until the recommendations have the focus outline. Use the D-pad to highlight a video and press **A** to open it. Only press A when the individual video has the outline. Use **LB** to return to the previous section.
 
 Enable [iPad Dictation](https://support.apple.com/guide/ipad/ipad55d35a41/ipados) in **Settings → General → Keyboard**. Click the iPad text field, leave the pointer there and tap **•••** for Globe-D. Speak toward the iPad. Use its keyboard button to end dictation if needed.
 
 **Keep the Dock visible while watching YouTube.** In the Mac app’s iPad settings choose **Video with Dock**, **Space**, and **B lowers the YouTube player**. These settings apply across iPad apps. Universal Control does not identify the current app.
 
-1. **Lower a video.** Point inside the upper half of the video, clear of the title bar. Tap **B**, even after selecting a recommendation with the D-pad. Or flick straight down from the top edge of the left pad past its midpoint. Start nearer the middle for ordinary scrolling. In fullscreen the first gesture may return to the regular player. Lower it again for the mini-player.
+1. **Lower a video.** After crossing from Mac or using A on a D-pad selection, move the right stick or pad into the upper half of the video, clear of edges and the title bar. A small tremor will not enable the drag. Tap **B**, even after selecting a recommendation with the D-pad. Or flick straight down from the top edge of the left pad past its midpoint. Start nearer the middle for ordinary scrolling. In fullscreen the first gesture may return to the regular player. Lower it again for the mini-player.
 2. **Leave a channel.** Hold **B** to move the Full Keyboard Access outline through sections. Release when YouTube’s house icon is highlighted and press **A**. Use **LB / RB** for single steps. If needed, point at the house icon with the right stick and click the stick. Confirm the house icon before pressing A because the mini-player’s close button can also get focus.
 3. **Go back in other apps.** **R5** sends Back. For folders use **Select + Y** to switch to Files. Switch off **B lowers the YouTube player** to keep B as Back in all apps.
 
@@ -221,7 +222,7 @@ For video, click the player and tap **Start** to send Space. Some players ignore
 | Action | Best use |
 | --- | --- |
 | Video swipe | Default. Alternate up and down over the player. If you used touch to enter fullscreen, aim again and tap once more to reverse the gesture. |
-| Video with Dock (0.0.2) | Aim inside the video, away from the window title bar. Tap Select to expand or collapse the player while keeping the Dock setting unchanged. Hold Select to swipe down. |
+| Video with Dock | Aim inside the video, away from the window title bar. Tap Select to expand or collapse the player while keeping the Dock setting unchanged. Hold Select to swipe down. |
 | Player key | Send F to a compatible player such as [YouTube in a desktop browser](https://support.google.com/youtube/answer/7631406). Leave text fields first. |
 | Double-click | Players that toggle fullscreen on a double-click |
 | App window | Toggle the entire window with Globe-F. In Video swipe, Player key or Double-click mode, hold Select for 0.6 seconds for this action. |

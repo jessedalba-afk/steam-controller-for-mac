@@ -46,7 +46,7 @@ struct ControllerProfile: Codable, Equatable {
         "strength": (\.strength,0...1,0.95), "dead": (\.dead,0.06...0.4,0.17),
         "repeatRate": (\.repeatRate,0.4...1.6,1), "dwellTime": (\.dwellTime,0.35...1.5,0.7),
         "matchedPointerGain": (\.iPadScale,0.2...2.5,Orbit.defaultPadGain),
-        "iPadTapDistance": (\.padTapDistance,PadHover.tapRange,PadHover.defaultTap)
+        "iPadTapDistance": (\.padTapDistance,8...128,96)
     ]
 
     init(defaults d: UserDefaults) {
@@ -55,7 +55,7 @@ struct ControllerProfile: Codable, Equatable {
         }
         bindings=Bindings.load(d)
         macDpad=choice("macDpad",.items)
-        padDpad=choice("padDpad",.items)
+        padDpad = .items
         confirmation=choice("padConfirmation",.space)
         fullscreen=PadFullscreen.load(d)
         cardSwipe=CardSwipe.load(d)
@@ -95,7 +95,6 @@ struct ControllerProfile: Codable, Equatable {
         // gesture options. It also waits for physical buttons to be released.
         o.bindings=bindings
         o.macDpad=macDpad
-        o.padDpad=padDpad
         o.padConfirmation=confirmation
         o.padFullscreen=fullscreen
         o.cardSwipe=cardSwipe

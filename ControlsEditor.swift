@@ -74,9 +74,7 @@ struct ControlsEditor:View {
                         ForEach(MacDpad.allCases,id:\.self) {Text($0.rawValue).tag($0)}
                     }.labelsHidden().pickerStyle(.segmented).tint(Color(white:0.42)).frame(width:264)
                 } else {
-                    Picker("iPad navigation",selection:$o.padDpad) {
-                        ForEach(IPadDpad.allCases,id:\.self) {Text($0.rawValue).tag($0)}
-                    }.labelsHidden().pickerStyle(.segmented).tint(Color(white:0.42)).frame(width:264)
+                    Text("Full Keyboard Access").foregroundStyle(.secondary)
                 }
             }
             Text(hint).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
@@ -86,7 +84,7 @@ struct ControlsEditor:View {
         if profile == .mac {
             return o.macDpad == .items ? "Move between items near the pointer. Hold ← for the sidebar or → to return. A selects.":"Send arrow keys to the active app. Press A for Return."
         }
-        return o.padDpad == .items ? "Tap to move or hold ← or → to change sections. A selects. B backs out.":"Tap for a small step or hold to glide. A clicks. Y switches to item navigation."
+        return "Tap to move the outline. A selects. Hold ← or → to change sections. Y advances one section."
     }
 
     private var tools:some View {

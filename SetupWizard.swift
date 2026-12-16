@@ -255,7 +255,7 @@ struct SetupWizard: View {
                 instruction("2", "Install the optional iPad helper", "Follow the full setup guide, then choose your Mac screen edge in iPad settings. Try the right stick across that edge.")
                 Label(o.bridgeStatus == .ready ? "iPad helper ready" : "iPad helper unavailable", systemImage: o.bridgeStatus == .ready ? "checkmark.circle.fill" : "info.circle")
             }
-            note("In Files, press LB or RB to switch sections. Tap the D-pad to move the highlight and A to open. B goes back one step. Press Y for pointer control.")
+            note("In Files, press LB or RB to switch sections. Tap the D-pad to move the highlight and A to open. B goes back one step. Press Y to move to the next section.")
         }
     }
 

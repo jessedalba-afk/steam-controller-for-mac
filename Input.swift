@@ -402,7 +402,19 @@ extension Mac {
               canPlay(bundle:bundle,editing:focusedEditor()) else {return false}
         return sendToWindow(app,playerFullscreen:false)
     }
-    private static func sendToWindow(_ app:NSRunningApplication,playerFullscreen:Bool) -> Bool {
+    static func focusedSeek(forward:Bool) -> Bool {
+        guard let app=NSWorkspace.shared.frontmostApplication,let bundle=app.bundleIdentifier,
+              canPlay(bundle:bundle,editing:focusedEditor()) else {return false}
+        return sendToWindow(app,playerFullscreen:false,seek:forward)
+    }
+    static func seekKey(bundle:String,title:String,forward:Bool) -> CGKeyCode {
+        // J and L work on YouTube even when the timeline lacks focus.
+        if browsers.contains(bundle.lowercased()) && title.localizedCaseInsensitiveContains("YouTube") {
+            return forward ? 37:38
+        }
+        return forward ? 124:123
+    }
+    private static func sendToWindow(_ app:NSRunningApplication,playerFullscreen:Bool,seek:Bool?=nil) -> Bool {
         let bundle=app.bundleIdentifier ?? ""
         let pid=app.processIdentifier
         let client=AXUIElementCreateApplication(pid)
@@ -411,7 +423,8 @@ extension Mac {
         guard AXUIElementCopyAttributeValue(client,kAXFocusedWindowAttribute as CFString,&ref) == .success,
               let ref else {return false}
         AXUIElementCopyAttributeValue(ref as! AXUIElement,kAXTitleAttribute as CFString,&title)
-        let code = playerFullscreen ? CGKeyCode(3):playKey(bundle:bundle,title:title as? String ?? "")
+        let code = seek.map {seekKey(bundle:bundle,title:title as? String ?? "",forward:$0)}
+            ?? (playerFullscreen ? CGKeyCode(3):playKey(bundle:bundle,title:title as? String ?? ""))
         var current:CFTypeRef?
         guard AXUIElementCopyAttributeValue(client,kAXFocusedWindowAttribute as CFString,&current) == .success,
               let current,CFEqual(ref,current), NSWorkspace.shared.frontmostApplication?.processIdentifier==pid else {return false}
@@ -566,14 +579,14 @@ struct SharedPointer {
     }
 }
 
-// Discrete nudges for targeting small icons, then a smooth ramp on hold.
-// While aiming, wait for lift to distinguish a vertical step from a scroll.
-// A held direction never walks the pointer into an adjacent row or the Dock.
+// Vertical holds scroll in the docked video profile. The focus handler
+// sends the initial arrow, so lifting never posts a second action.
 struct FeedScroll {
-    enum Change:Equatable {case step(Int),scroll(UInt8),wait,pass}
+    enum Change:Equatable {case scroll(UInt8),wait,pass}
     private var direction=0
     private var began=0.0, due=0.0, last=0.0
     private var scrolling=false
+    var isScrolling:Bool {scrolling}
     static func wheel(down:Bool,ticks:UInt8=2)->UInt8 {
         // Match the iPad's natural scrolling direction. Down reveals later items.
         (down ? 0x80:0x88) | min(6,max(1,ticks))
@@ -590,7 +603,7 @@ struct FeedScroll {
         last=time
         guard vertical != 0 else {
             defer {self=FeedScroll()}
-            return direction != 0 && !scrolling ? .step(direction):.pass
+            return .pass
         }
         if vertical != direction {
             direction=vertical;began=time;due=time+0.34;scrolling=false
@@ -599,32 +612,5 @@ struct FeedScroll {
         scrolling=true
         due=time+(time-began>1.0 ? 0.022:0.032)
         return .scroll(Self.wheel(down:direction==1024))
-    }
-}
-
-struct PadHover {
-    // A tap is one bounded step. Holding adds smooth motion, independent
-    // of tap distance, so larger steps don't speed up sustained travel.
-    static let tapRange=8.0...128.0
-    static let defaultTap=96.0
-    private var direction=0
-    private var began=0.0
-    private var last=0.0
-    mutating func move(_ p:Pad,at t:Double,modifier:Int,tap:Double = PadHover.defaultTap) -> CGPoint {
-        let mask = p.bits & 0x3c00
-        let x = (p.held(2048) ? 1.0:0)-(p.held(4096) ? 1.0:0)
-        let y = (p.held(1024) ? 1.0:0)-(p.held(8192) ? 1.0:0)
-        guard !p.held(modifier|0x10000|0x200000), max(abs(p.rx),abs(p.ry))<0.2,
-              SharedPointer.buttons(p)==0, x != 0 || y != 0 else {direction=0;return .zero}
-        let fresh=direction != mask || t-last>0.08
-        let dt=min(0.025,max(0,t-last))
-        last=t
-        if fresh {direction=mask;began=t}
-        let held=t-began
-        if !fresh && held<0.22 {return .zero}
-        let step=fresh ? min(Self.tapRange.upperBound,max(Self.tapRange.lowerBound,tap))
-                       : dt*(150+710*min(1,(held-0.22)/0.6))
-        let scale=step/hypot(x,y)
-        return CGPoint(x:x*scale,y:y*scale)
     }
 }

@@ -3,7 +3,7 @@ import AudioToolbox
 import CoreAudio
 
 enum ControllerCommand:Equatable {
-    case screenshot, startRecording, stopRecording, game, mute, volume(Int), help(Bool)
+    case screenshot, startRecording, stopRecording, game, mute, volume(Int), seek(Bool), help(Bool)
 }
 
 // Physical chords have priority over remaps. A chord owns the participating
@@ -14,6 +14,8 @@ struct ControllerChords {
     private var done=false
     private var audio=false, muted=false
     private var baseline:Double?
+    private var leftOrigin:CGPoint?
+    private var nextSeek=0.0
     private var side=0
     private var help=false
     static let rear=0x60180
@@ -45,11 +47,11 @@ struct ControllerChords {
             else if !game && t-pairSince! >= 0.8 {done=true;return .startRecording}
             return nil
         }
-        let pad=p.held(0x200000) ? 2:p.held(0x2000000) ? 1:0
+        let right=p.held(0x200000),left=p.held(0x2000000)
         // A resting thumb must not consume Mission Control or iPad Home.
         guard !game && p.held(65536) else {
-            baseline=nil
-            if audio && !p.held(16) && pad==0 {self=ControllerChords()}
+            baseline=nil;leftOrigin=nil;side=0
+            if audio && !p.held(16) && !left && !right {self=ControllerChords()}
             return nil
         }
         if p.held(16) {
@@ -58,12 +60,31 @@ struct ControllerChords {
             muted=true
             return .mute
         }
-        guard !muted && pad != 0 else {baseline=nil;return nil}
-        let y=pad==1 ? p.scroll:p.py
-        guard let previous=baseline, side==pad else {baseline=y;side=pad;return nil}
-        let steps=Int((y-previous)/0.105)
+        guard !muted else {return nil}
+        // A thumb can rest on the opposite pad. Only intentional travel
+        // chooses a command, and the first pad owns it until lift.
+        if !left {leftOrigin=nil;if side==1 {side=0}}
+        if !right {baseline=nil;if side==2 {side=0}}
+        let point=CGPoint(x:p.leftX,y:p.scroll)
+        if left && (leftOrigin==nil || side==2) {leftOrigin=point}
+        if right && (baseline==nil || side==1) {baseline=p.py}
+        if desktop && left && side != 2,let origin=leftOrigin {
+            let dx=point.x-origin.x,dy=point.y-origin.y
+            if abs(dx)>=0.14 && (side==1 || abs(dx)>1.35*abs(dy)) {
+                side=1;audio=true;leftOrigin=point
+                guard t>=nextSeek else {return nil}
+                nextSeek=t+0.095
+                return .seek(dx>0)
+            }
+            if abs(dy)>0.18 && abs(dx)<0.1 {
+                // Consume an off-axis swipe without triggering Home or volume.
+                audio=true;leftOrigin=point
+            }
+        }
+        guard right,side != 1,let previous=baseline else {return nil}
+        let steps=Int((p.py-previous)/0.105)
         guard steps != 0 else {return nil}
-        audio=true
+        side=2;audio=true
         baseline=previous+Double(steps)*0.105
         return .volume(max(-3,min(3,steps)))
     }
@@ -147,7 +168,7 @@ private struct ControllerHelp:View {
                 column(Array(rows.dropFirst(8)))
             }
             Divider()
-            Text("Steam + •••   Mute     ·     Steam + slide   Volume     ·     Start + Select   Capture")
+            Text("Steam + •••   Mute     ·     Steam + right pad   Volume     ·     Steam + left pad   Seek     ·     Start + Select   Capture")
                 .font(.system(size:14,weight:.medium))
             Text("Release the four grips to return").foregroundStyle(.secondary)
         }

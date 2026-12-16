@@ -793,7 +793,7 @@ struct Guide:View {
                             shortcut("A",o.assignmentTitle(.a,in:profile) ?? "Select or click",o.assignmentTitle(.a,in:profile) == nil && o.assignmentTitle(.r4,in:profile) == nil ? "R4":nil)
                             shortcut("B",o.assignmentTitle(.b,in:profile) ?? (ipad && o.miniPlayer ? "Lower video / Back":"Go back"),!(ipad && o.miniPlayer) && o.assignmentTitle(.b,in:profile) == nil && o.assignmentTitle(.r5,in:profile) == nil ? "R5":nil)
                             shortcut("X",o.assignmentTitle(.x,in:profile) ?? "Backspace")
-                            shortcut("Y",o.assignmentTitle(.y,in:profile) ?? (ipad ? "Change D-pad mode":"Open keyboard"))
+                            shortcut("Y",o.assignmentTitle(.y,in:profile) ?? (ipad ? "Next section":"Open keyboard"))
                         }
                         Divider()
                         VStack(spacing:12) {
@@ -807,8 +807,8 @@ struct Guide:View {
                     DisclosureGroup("More shortcuts",isExpanded:$moreButtons) {
                         GuideMappings(rows:ipad ? [
                             ("Hold Steam","Show open apps. Aim at a card and tap Steam to swipe it up."),
-                            ("D-pad",o.padDpad == .items ? "Move the highlight. A selects. R5 goes back.":"Move the pointer. A clicks."),
-                            ("LB / RB",o.padDpad == .items ? "Previous or next section.":"Back or forward."),
+                            ("D-pad","Move the highlight. A selects. R5 goes back."),
+                            ("LB / RB","Previous or next section."),
                             ("Hold Select",o.padFullscreen == .docked ? "Lower the video inside its window.":"Toggle the app window or send the player key."),
                             ("Start + Select","USB iPad capture. Tap for a screenshot or hold to record."),
                             ("L4 / L5","Go forward or back in your browser.")
@@ -821,7 +821,8 @@ struct Guide:View {
                             ("L4 / L5","Forward or back in a browser or Finder."),
                             ("Hold •••","Open Quick Launch."),
                             ("Steam + •••","Mute or unmute your Mac."),
-                            ("Steam + swipe","Slide up or down on either pad for Mac volume."),
+                            ("Steam + left pad","Swipe left or right to seek in the focused video."),
+                            ("Steam + right pad","Slide up or down for Mac volume."),
                             ("Start + Select","Tap for a screenshot. Hold for 0.8 seconds to record. Press both again to stop."),
                             ("All four rear buttons","Show the controller cheat sheet.")
                         ]).padding(.top,10)
@@ -876,7 +877,7 @@ struct Guide:View {
                 } else {
                     functionRow("cursorarrow","Right side","Point and click")
                     functionRow("arrow.up.arrow.down","Left side",ipad ? "Swipe and scroll":"Scroll")
-                    functionRow("dpad.fill","D-pad",ipad ? (o.padDpad == .items ? "Move focus":"Move pointer"):(o.macDpad == .items ? "Navigate items":"Arrow keys"))
+                    functionRow("dpad.fill","D-pad",ipad ? "Move focus":(o.macDpad == .items ? "Navigate items":"Arrow keys"))
                 }
                 Button {o.page=o.permissionsOK ? 7:5} label:{
                     Label(o.permissionsOK ? "Test inputs":"Permissions",systemImage:o.permissionsOK ? "waveform.path.ecg":"lock.shield")
@@ -1040,6 +1041,7 @@ struct Guide:View {
                         HStack {
                             if o.canTryRemote {
                                 Button("Return to Mac"){o.returnToMac()}.buttonStyle(GuideButton())
+                                if !o.cards.active {Button("Test right stick"){o.tryStickRight()}.buttonStyle(GuideButton()).help("Move right one step without clicking.")}
                             } else {
                                 Button("Move to iPad"){o.testStickCrossing(.stay)}
                                     .buttonStyle(GuideButton()).disabled(o.checkingPad || !connected || o.layer != .desk)
@@ -1071,7 +1073,7 @@ struct Guide:View {
                             HStack {
                                 Button("Home"){if o.canTryRemote {o.requestPad(.home)}}
                                 Button("Play or pause"){if o.canTryRemote {o.requestPad(.play)}}
-                                if o.padDpad == .items && !o.cards.active {
+                                if !o.cards.active {
                                     Button("Previous section"){o.trySection(back:true)}
                                     Button("Next section"){o.trySection(back:false)}
                                 }
@@ -1082,18 +1084,8 @@ struct Guide:View {
                 }.font(.system(size:13,weight:.medium))
             }
             GuideGroup("Button actions",icon:"dpad.fill") {
-                HStack {
-                    Text("D-pad")
-                    Spacer()
-                    Picker("D-pad mode",selection:$o.padDpad) {
-                        ForEach(IPadDpad.allCases,id:\.self) {Text($0.rawValue).tag($0)}
-                    }.labelsHidden().pickerStyle(.segmented).tint(Color(white:0.42)).frame(maxWidth:265)
-                }
-                if o.padDpad == .pointer {
-                    GuideSpeed(title:"Tap distance",value:$o.padTapDistance,range:PadHover.tapRange,step:4,format:"%.0f")
-                    GuideNote("Tap to aim at a thumbnail. A or R4 clicks. Hold Up or Down to scroll, or Left or Right to glide. Y switches modes.")
-                } else {
-                    GuideNote("Tap the D-pad to move. LB and RB switch sections. A opens the highlighted item. B goes back one step. Y switches to Pointer.")
+                GuideNote("The D-pad moves the iPad focus outline. A selects. LB goes to the previous section. Y or RB goes to the next. With Video with Dock and Space, hold Up or Down to scroll.")
+                Group {
                     HStack {
                         Text("A / R4 selects with")
                         Spacer()
@@ -1112,11 +1104,11 @@ struct Guide:View {
                     }.labelsHidden().frame(width:196)
                 }
                 GuideNote(selectHint)
-                GuideNote("iPad volume · Hold Steam and slide on the right pad to toggle Control Center. Drag the volume slider with RT and the right stick. The left pad adjusts Mac volume.")
+                GuideNote("iPad volume · Hold Steam and slide on the right pad to toggle Control Center. Drag the volume slider with RT and the right stick.")
                 Divider()
                 GuideToggle("B lowers the YouTube player",isOn:$o.miniPlayer)
                 if o.dockedVideo {
-                    GuideNote("Aim at the upper half of the video. Tap B or flick down from the top edge of the left pad to lower it. Start nearer the middle to scroll. On a channel, hold B to move the outline between sections. Release on YouTube’s Home icon and press A. R5 sends Back.")
+                    GuideNote("After using A, move the right stick or pad into the upper half of the video. Tap B or flick down from the top edge of the left pad to lower it. Start nearer the middle to scroll. On a channel, hold B to move the outline between sections. Release on YouTube’s Home icon and press A. R5 sends Back.")
                     GuideNote("Tap Steam for Home. Hold Steam to show open apps. While Video with Dock, Space and B lowering are on, this applies to every iPad app.")
                 } else if o.miniPlayer {
                     GuideNote("Point at the video and tap B to lower it. With an item highlighted, B goes back. Hold B or use R5 for Back.")
@@ -1158,10 +1150,11 @@ struct Guide:View {
                 GuideMappings(rows:[
                     ("Right pad or stick","Move the pointer. Click either stick to select."),
                     ("Left pad or stick","Swipe through pages or scroll. In the App Switcher, flick the left pad up to dismiss a card."),
-                    ("Y","Switch between item and pointer navigation."),
+                    ("Y","Move focus to the next section."),
+                    ("Steam + left pad","Swipe left or right to seek in players that support arrow keys."),
                     ("•••","Select a text field, then press to dictate on iPad."),
                     ("Start","Play or pause. In the App Switcher, dismiss the aimed card."),
-                    ("LB / RB",o.padDpad == .items ? "Previous or next section.":"Back or forward."),
+                    ("LB / RB","Previous or next section."),
                     ("L4 / L5","Forward or back."),
                     ("B / R5",o.miniPlayer ? "Lower video or go back / always go back.":"Go back."),
                     ("X","Backspace.")
@@ -1242,8 +1235,7 @@ struct Guide:View {
                         .help(o.finding ? "Silence the controller":"Play a short tune through the connected controller")
                 }
                 Divider()
-                GuideToggle("Show battery percentage in the menu bar",isOn:$o.showMenuBattery)
-                GuideNote("Alerts at 15% and 5% stay on even when the percentage is hidden.")
+                GuideNote("Click the controller icon in the menu bar to check the battery. Alerts appear at 15% and 5%.")
             }
             GuideCard {
                 GuideToggle("Open the keyboard for controller clicks in text fields",isOn:$o.auto)

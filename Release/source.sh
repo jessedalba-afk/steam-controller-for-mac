@@ -4,7 +4,7 @@ set -eu
 setopt pipefail
 cd "${0:a:h:h}"
 ./Tests/release-check.sh
-base=Steam-Controller-for-Mac-0.0.2
+base=Steam-Controller-for-Mac-0.0.1
 mkdir -p Builds
 target="$PWD/Builds/$base-source.zip"
 temp=$(mktemp -d "$PWD/Builds/.source.XXXXXXXX")

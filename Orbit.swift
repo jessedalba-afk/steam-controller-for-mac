@@ -35,12 +35,6 @@ final class Orbit: ObservableObject {
     let preview=ControllerPreview()
     let capture=MacCapture()
     @Published var showSetup=false
-    @Published var showMenuBattery=UserDefaults.standard.bool(forKey:"menuBattery") {
-        didSet {
-            if !isTestRun {UserDefaults.standard.set(showMenuBattery,forKey:"menuBattery")}
-            statusChanged()
-        }
-    }
     @Published var finding=false
     private var tuneID=0
     func findController() {
@@ -67,6 +61,8 @@ final class Orbit: ObservableObject {
     // Pin the output at the first intentional slide. A crossing or a
     // direction change mid-gesture must not toggle the other device.
     private var volumeOnPad:Bool?
+    private var seekOnPad:Bool?
+    private var blockSeek=false
     // Latch the destination when the chord starts, before releasing buttons
     // or crossing an edge can change the target. Stop always owns its session.
     private var captureOnPad=false
@@ -85,6 +81,8 @@ final class Orbit: ObservableObject {
             if visible {shortcutOverlay.show(self)} else {shortcutOverlay.hide()}
         case .mute:flash(MacVolume.adjust(nil));pulse()
         case .volume(let steps):flash(MacVolume.adjust(steps));pulse(.both,click:false)
+        case .seek(let forward):
+            if Mac.focusedSeek(forward:forward) {pulse(.left,click:false)}
         case .screenshot:capture.screenshot(iPad:captureOnPad)
         case .startRecording:capture.start(iPad:captureOnPad)
         case .stopRecording:capture.stop()
@@ -128,12 +126,8 @@ final class Orbit: ObservableObject {
     @Published var macDpad=MacDpad(rawValue:UserDefaults.standard.string(forKey:"macDpad") ?? "") ?? .items {
         didSet {if !isTestRun {UserDefaults.standard.set(macDpad.rawValue,forKey:"macDpad")};clearFocus()}
     }
-    @Published var padDpad=IPadDpad(rawValue:UserDefaults.standard.string(forKey:"padDpad") ?? "") ?? .items {
-        didSet {if !isTestRun {UserDefaults.standard.set(padDpad.rawValue,forKey:"padDpad")};remoteSelection.reset();feedScroll=FeedScroll();hover=PadHover()}
-    }
-    @Published var padTapDistance=(UserDefaults.standard.object(forKey:"iPadTapDistance") as? Double) ?? PadHover.defaultTap {
-        didSet {if !isTestRun {UserDefaults.standard.set(padTapDistance,forKey:"iPadTapDistance")}}
-    }
+    // Retained for importing legacy profiles. No controller path uses this distance.
+    var padTapDistance=96.0
     @Published var padConfirmation=PadConfirmation(rawValue:UserDefaults.standard.string(forKey:"padConfirmation") ?? "") ?? .space {
         didSet {if !isTestRun {UserDefaults.standard.set(padConfirmation.rawValue,forKey:"padConfirmation")}}
     }
@@ -216,8 +210,15 @@ final class Orbit: ObservableObject {
     private var sentWheelTicks = 0
     private var lastWheelSnapshot = 0.0
     private var matchedPointer = SharedPointer()
-    private var hover = PadHover()
     private var feedScroll = FeedScroll()
+    // Universal Control gives us no coordinates. A focus change or a fresh
+    // crossing can leave the cursor on the window resize handle. Require
+    // an intentional pointer movement before dragging inside a video.
+    private var playerAim=CGPoint.zero
+    func notePlayerMotion(_ delta:CGPoint) {
+        guard hypot(playerAim.x,playerAim.y)<32 else {return}
+        playerAim.x+=delta.x;playerAim.y+=delta.y
+    }
     private var lastRemotePad = SurfaceMotion()
     private var stickCross = SharedPointer()
     private var guardingPages:Bool {
@@ -227,7 +228,7 @@ final class Orbit: ObservableObject {
     private func resetSwipe() {
         cardStroke=CardStroke();playerStroke=PlayerStroke()
         pageSwipe = PageSwipe(); homePages.lift()
-        matchedPointer = SharedPointer();hover=PadHover();feedScroll=FeedScroll()
+        matchedPointer = SharedPointer();feedScroll=FeedScroll()
         lastRemotePad = SurfaceMotion()
         if wheelPaused {
             PadBridge.pointer(PointerReport())
@@ -239,6 +240,7 @@ final class Orbit: ObservableObject {
         for report in matchedPointer.reports(delta:step,buttons:SharedPointer.buttons(p),gain:gain,at:t) {
             remoteSelection.moved(CGPoint(x:report.x,y:report.y))
             guard !dismissing else {continue}
+            if !cards.active {notePlayerMotion(CGPoint(x:report.x,y:report.y))}
             cards.move(report,at:t)
             PadBridge.pointer(report,stick:stick)
         }
@@ -269,19 +271,7 @@ final class Orbit: ObservableObject {
             pulse(.left)
         }
         let delta = lastRemotePad.delta(p,at:t,speed:padSpeed)
-        var aim=p
-        if padDpad == .pointer && !cards.active && !blocked && !dismissing && !p.held(viewMask) {
-            switch feedScroll.sample(p,at:t) {
-            case .step(let bit):aim.bits |= bit
-            case .scroll(let wheel):
-                aim.bits &= ~(8192|1024)
-                sendFeedScroll(wheel)
-            case .wait:aim.bits &= ~(8192|1024)
-            case .pass:break
-            }
-        } else {feedScroll=FeedScroll()}
-        let step=hover.move(aim,at:t,modifier:viewMask,tap:padTapDistance)
-        deliverPointer(step == .zero ? delta:step,p,at:t)
+        deliverPointer(delta,p,at:t)
         if p.held(viewMask) && p.held(8192|1024) && !pad.held(8192|1024) {
             adjustIPad(p.held(8192) ? 0.1:-0.1)
         }
@@ -317,6 +307,12 @@ final class Orbit: ObservableObject {
     private var dismissing=false
     func performGesture(_ gesture:PointerGesture,method:CardSwipe? = nil) {
         guard !dismissing,SharedPointer.buttons(pad)==0 else {return}
+        if padFullscreen == .docked && [.miniPlayer,.videoDown,.videoUp].contains(gesture)
+            && hypot(playerAim.x,playerAim.y)<32 {
+            lastAction="Aim inside the video with the right stick or pad first"
+            flash(lastAction);pulse(.left);recordStatus()
+            return
+        }
         let stroke=method ?? cardSwipe
         if isTestRun {
             if let testGesture, access, iPadTarget {finishGesture(gesture,sent:testGesture(gesture),method:stroke)}
@@ -498,12 +494,16 @@ final class Orbit: ObservableObject {
             }
         }
     }
+    func tryStickRight() {
+        guard canTryRemote,!cards.active else {return}
+        deliverPointer(CGPoint(x:100,y:0),Pad(),at:now(),stick:true)
+    }
     func tryPlayer() {
         guard canTryRemote,!cards.active else {return}
         remoteScreen(held:false)
     }
     func trySection(back:Bool) {
-        guard canTryRemote, !cards.active, padDpad == .items else {return}
+        guard canTryRemote, !cards.active else {return}
         remoteSelection.mark()
         requestPad(back ? .previous:.tab)
     }
@@ -512,26 +512,15 @@ final class Orbit: ObservableObject {
         var tap=Pad()
         tap.bits=direction.bit
         let t=now()
-        if padDpad == .items && !cards.active {
-            var key:PadShortcut?
-            _=remoteSelection.sample(tap,items:true,modifier:viewMask,time:t){key=$0}
-            _=remoteSelection.sample(Pad(),items:true,modifier:viewMask,time:t){_ in}
-            if let key {requestPad(key)}
-        } else {
-            var step=PadHover()
-            deliverPointer(step.move(tap,at:t,modifier:viewMask,tap:padTapDistance),tap,at:t)
-        }
+        var key:PadShortcut?
+        _=remoteSelection.sample(tap,items:true,modifier:viewMask,time:t){key=$0}
+        _=remoteSelection.sample(Pad(),items:true,modifier:viewMask,time:t){_ in}
+        if let key {requestPad(key)}
     }
     func trySelect() {
         guard canTryRemote else {return}
-        if padDpad == .items && !cards.active {
-            guard remoteSelection.active else {flash("Select a D-pad item first");return}
-            confirmRemoteItem()
-            return
-        }
-        remoteSelection.reset()
-        cards.cancel()
-        performGesture(.singleClick)
+        guard remoteSelection.active else {flash("Select a D-pad item first");return}
+        confirmRemoteItem()
     }
     func backOnPad() {
         // Focus remains active across an entire Files browsing session. It
@@ -554,7 +543,6 @@ final class Orbit: ObservableObject {
     // so never send an automatic Space to a guessed tab (possibly Close).
     func browseVideoSections() {
         guard dockedVideo, !cards.active, !dismissing else {return}
-        if padDpad != .items {padDpad = .items}
         remoteSelection.mark()
         requestPad(.tab)
     }
@@ -583,7 +571,9 @@ final class Orbit: ObservableObject {
         return false
     }
     private func confirmRemoteItem() {
-        requestPad(padConfirmation.key,focusAfter:padConfirmation.focusNext)
+        playerAim = .zero
+        if cards.active {requestPad(.play)}
+        else {requestPad(padConfirmation.key,focusAfter:padConfirmation.focusNext)}
     }
     func trySwitcher() {
         if canTryRemote {requestPad(.switcher)}
@@ -845,7 +835,9 @@ final class Orbit: ObservableObject {
     func requestPad(_ action:PadShortcut,focusAfter:Bool = false) {
         commandSequence &+= 1
         let sequence=commandSequence
-        cards.cancel()
+        if cards.active && [.up,.down,.left,.right,.previous,.tab].contains(action) {
+            cards.clearAim()
+        } else {cards.cancel()}
         if isTestRun {
             if access {_ = sendToPad?(action)}
             return
@@ -862,7 +854,7 @@ final class Orbit: ObservableObject {
                     // a child. Never click or press Return a second time.
                     DispatchQueue.main.asyncAfter(deadline:.now()+0.42) { [weak self] in
                         guard let self, self.commandSequence==sequence, self.padConfirmation.focusNext,
-                              self.remoteSelection.active, self.padDpad == .items, self.guardingPages,
+                              self.remoteSelection.active, self.guardingPages,
                               self.live, !self.blocked, !self.dismissing, !self.cards.active,
                               ControlRoute.live?.keyboard==true else {return}
                         self.requestPad(.tab)
@@ -870,7 +862,7 @@ final class Orbit: ObservableObject {
                 }
                 switch action {
                 case .home,.alternate,.close:
-                    self.homePages.home();self.nextVideoSwipe = .videoUp
+                    self.homePages.home();self.nextVideoSwipe = .videoUp;self.playerAim = .zero
                 case .left,.right,.up,.down,.tab,.previous:break
                 default: self.homePages.inApp()
                 }
@@ -889,7 +881,7 @@ final class Orbit: ObservableObject {
                 case .switcher:
                     guard self.iPadTarget,self.commandSequence==sequence else {return}
                     self.remoteSelection.reset()
-                    self.cards.arm(at:now())
+                    self.playerAim = .zero;self.cards.arm(at:now())
                     self.lastAction = self.protectPages ? "Aim at a card · Steam or Start to dismiss · B to leave":"Enable matched iPad movement to dismiss cards"
                     self.flash(self.lastAction)
                 case .home: self.lastAction = "iPad  ·  Globe-H sent"
@@ -1098,7 +1090,7 @@ final class Orbit: ObservableObject {
         focusNav.onInvalidate = { [weak self] in self?.clearFocus() }
         focusNav.onNativeConfirm = { [weak self] in self?.enterKey() }
         focusNav.onEditorActivated = { [weak self] in self?.textClicks.clicked(at:$0,source:.controller) }
-        if isTestRun {inputField={nil};bindings=Bindings();macDpad = .items;padFullscreen = .swipe;padDpad = .items}
+        if isTestRun {inputField={nil};bindings=Bindings();macDpad = .items;padFullscreen = .swipe}
         feel.report = { [weak self] result in
             if let self, self.vibrationError != (result != 0) {self.vibrationError = result != 0}
         }
@@ -1204,7 +1196,7 @@ final class Orbit: ObservableObject {
     }
     func tick() {
         let t = now()
-        if !isTestRun && ControlRoute.live?.pointer != true {cards.cancel();remoteSelection.reset()}
+        if !isTestRun && ControlRoute.live?.pointer != true {cards.cancel();remoteSelection.reset();playerAim = .zero}
         if wheelPaused {
             if !guardingPages || t-hid.last > 0.075 {resetSwipe()}
             else if !dismissing,let raw = pageSwipe.take(), let packet = guardWidgets ? homePages.filter(raw):raw {
@@ -1372,7 +1364,8 @@ final class Orbit: ObservableObject {
             return
         }
         let t=shortcutTime()
-        if !physical.held(65536) {volumeOnPad=nil}
+        if !physical.held(65536) {volumeOnPad=nil;seekOnPad=nil;blockSeek=false}
+        else if cards.active || steamHeld && steamDown != nil {blockSeek=true}
         let active=chords.active
         if !active && physical.bits & 0x4040 == 0x4040 {captureOnPad=iPadTarget}
         let event=chords.sample(physical,at:t,game:layer == .steam,
@@ -1384,7 +1377,12 @@ final class Orbit: ObservableObject {
             }
             chord=chords.active ? 1:0
             if let event {
-                if case .volume=event {
+                if case .seek(let forward)=event {
+                    if seekOnPad==nil {seekOnPad=iPadTarget}
+                    guard !blockSeek,seekOnPad==iPadTarget,desktop else {return}
+                    if seekOnPad==true {requestPad(forward ? .right:.left)}
+                    else {command(event)}
+                } else if case .volume=event {
                     if volumeOnPad==nil {
                         volumeOnPad=desktop && iPadTarget && physical.held(0x200000)
                         if volumeOnPad==true {
@@ -1439,9 +1437,22 @@ final class Orbit: ObservableObject {
             raw=bindings.translate(source,previous:lastPhysical,mode:profile,swap:swapMenu){[weak self] in self?.dispatchExtra($0,mode:profile)}
         }
         if remote && !blocked && !dismissing {
-            if SharedPointer.buttons(raw) != 0 {cards.cancel()}
             var navigation:PadShortcut?
-            raw=remoteSelection.sample(raw,items:padDpad == .items && !cards.active,modifier:viewMask,time:now()) {navigation=$0}
+            let t=shortcutTime()
+            // The first press always moves keyboard focus. In a video feed
+            // continue a vertical hold as scrolling instead of key repeat.
+            let feed=dockedVideo && !cards.active
+            var scrolling=false
+            if feed {
+                switch feedScroll.sample(raw,at:t) {
+                case .scroll(let wheel):scrolling=true;sendFeedScroll(wheel)
+                case .wait:scrolling=feedScroll.isScrolling
+                case .pass:break
+                }
+            } else {feedScroll=FeedScroll()}
+            if scrolling {raw.bits &= ~(8192|1024)}
+            raw=remoteSelection.sample(raw,items:true,modifier:viewMask,time:t) {navigation=$0}
+            if SharedPointer.buttons(raw) != 0 {cards.cancel()}
             if navigation == .enter {confirmRemoteItem()}
             else if let navigation {requestPad(navigation)}
         }
@@ -1495,7 +1506,6 @@ final class Orbit: ObservableObject {
             }
             if remote && p.held(viewMask) && press(8) && !cards.active {
                 iPadSelectDown=nil
-                padDpad = .items
                 padConfirmation = (padConfirmation == .files || padConfirmation == .filesDown) ? .space:.files
                 flash("A · "+padConfirmation.rawValue);pulse(.right);return
             }
@@ -1539,8 +1549,7 @@ final class Orbit: ObservableObject {
                 }
             }
             if press(8) {
-                padDpad = padDpad == .items ? .pointer:.items
-                flash("D-pad · "+padDpad.rawValue);pulse(.right);return
+                remoteSelection.mark();requestPad(.tab);return
             }
             if press(2) {
                 if !lowerOnTap || p.held(256) {backOnPad()}
@@ -1570,15 +1579,13 @@ final class Orbit: ObservableObject {
                 if press(lb) {backTarget = allowed ? remote : nil}
                 if old.held(lb) && !p.held(lb) {
                     if allowed && backTarget == remote {
-                        if remote && padDpad == .items {remoteSelection.mark();requestPad(.previous)}
-                        else if remote {requestPad(.back)}
+                        if remote {remoteSelection.mark();requestPad(.previous)}
                         else {historyKey(33,.maskCommand)}
                     }
                     backTarget = nil
                 }
                 if press(rb) && allowed {
-                    if remote && padDpad == .items {remoteSelection.mark();requestPad(.tab)}
-                    else if remote {requestPad(.forward)}
+                    if remote {remoteSelection.mark();requestPad(.tab)}
                     else {historyKey(30,.maskCommand)}
                 }
                 if remote || handoff != nil {return}

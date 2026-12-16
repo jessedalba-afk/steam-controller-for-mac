@@ -8,6 +8,17 @@ enum PadArtwork {
         image.accessibilityDescription = "Steam Controller for Mac"
         return image
     }()
+    static let recording:NSImage = {
+        let icon=NSImage(size:controller.size,flipped:false) { rect in
+            controller.draw(in:rect)
+            NSColor.black.setFill()
+            NSBezierPath(ovalIn:NSRect(x:17,y:17,width:5,height:5)).fill()
+            return true
+        }
+        icon.isTemplate=true
+        icon.accessibilityDescription="Recording"
+        return icon
+    }()
 }
 private struct ControllerStatusCard:View {
     let name:String
@@ -31,7 +42,7 @@ private struct ControllerStatusCard:View {
                             .accessibilityHidden(true)
                         Text("\(battery)%").monospacedDigit()
                     }.font(.system(size:12,weight:.medium))
-                        .foregroundStyle(battery<20 ? Color.orange:.primary)
+                        .foregroundStyle(battery<=5 ? Color.red:battery<=15 ? Color.orange:.primary)
                         .accessibilityLabel("Battery \(battery) percent")
                 }
             }
@@ -54,18 +65,17 @@ extension App:NSMenuDelegate {
         menu.delegate=self
         item.menu=menu
         item.button?.image=PadArtwork.controller
-        item.button?.imagePosition = .imageLeading
+        item.button?.imagePosition = .imageOnly
         item.button?.font = .monospacedDigitSystemFont(ofSize:12,weight:.medium)
         refreshStatus()
     }
 
     func refreshStatus() {
         guard let button=item.button else {return}
-        var text=[String]()
-        if orbit.capture.isRecording {text.append("● REC")}
-        if orbit.showMenuBattery, orbit.live, let battery=orbit.hid.battery {text.append("\(battery)%")}
-        let title=text.joined(separator:"  ")
-        if button.title != title {button.title=title}
+        // Keep the controller silhouette at a constant width. The charge
+        // and capture text live in the dropdown. A dot marks active capture.
+        let icon = orbit.capture.isRecording ? PadArtwork.recording:PadArtwork.controller
+        if button.image !== icon {button.image=icon}
         let info = orbit.capture.isRecording ? orbit.capture.status:orbit.status
         let tooltip = "Steam Controller for Mac · "+info
         if button.toolTip != tooltip {
