@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+for name in driver home; do
+    job="local.dalba.steamcontroller.$name"
+    if [ "$name" = driver ] && /bin/launchctl print "system/$job" >/dev/null 2>&1; then
+        continue
+    fi
+    /bin/launchctl bootout "system/$job" 2>/dev/null || true
+    /bin/launchctl bootstrap system "/Library/LaunchDaemons/$job.plist"
+done

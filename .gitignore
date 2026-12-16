@@ -1,0 +1,54 @@
+# Local builds, installers and extracted dependencies
+/Builds/
+/build/
+/dist/
+/.build/
+/DerivedData/
+*.app/
+*.dSYM/
+*.iconset/
+*.o
+*.dylib
+*.pkg
+*.dmg
+*.zip
+*.tar.gz
+
+# The old screenshots at the repository root are local working files.
+# Put reviewed screenshots for the public guide in docs/.
+/*.png
+/Captures/
+/Recordings/
+*.mov
+*.MOV
+*.mp4
+*.log
+*.trace
+*.ips
+*.crash
+*.xcresult/
+
+# Personal settings and signing material
+.env
+.env.*
+*.pem
+*.p12
+*.p8
+*.key
+*.cer
+*.mobileprovision
+*.provisionprofile
+*.keychain*
+*.xcuserstate
+xcuserdata/
+
+# Finder and local editor files
+.DS_Store
+._*
+.idea/
+.vscode/
+*.swp
+*~
+
+*.controllerprofile
+*.controllerbackup

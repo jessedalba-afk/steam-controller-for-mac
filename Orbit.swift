@@ -1,0 +1,1724 @@
+import SwiftUI
+import IOKit.hid
+import ServiceManagement
+
+enum Layer:String { case ipad = "iPad", desk = "Desktop", board = "Keyboard", hub = "Launchpad", play = "WASD", steam = "Game" }
+let letters = ["1234567890","qwertyuiop","asdfghjkl'","zxcvbnm,./"]
+let marks = ["!@#$%^&*()","[]{}<>+-=_","\\|~`:;\"?/§", "€£¥•°©…—÷×"]
+let shortcuts = [
+    ["YouTube","Music","Play / Pause","Full screen"],
+    ["ChatGPT","OpenCode","Terminal","Finder"],
+    ["Copy","Paste","Undo","Save"],
+    ["Search","Next app","iPad","Steam"],
+    ["Keyboard","Desktop","WASD","Game"]
+]
+let icons = ["play.rectangle.fill","music.note","playpause.fill","arrow.up.left.and.arrow.down.right",
+             "bubble.left.fill","chevron.left.forwardslash.chevron.right","terminal","folder.fill",
+             "doc.on.doc","doc.on.clipboard","arrow.uturn.backward","square.and.arrow.down",
+             "magnifyingglass","macwindow.on.rectangle","ipad","gamecontroller",
+             "keyboard","desktopcomputer","keyboard.fill","gamecontroller.fill"]
+let now = { ProcessInfo.processInfo.systemUptime }
+
+final class ControllerPreview:ObservableObject {
+    @Published private(set) var report=Pad()
+    private var last=0.0
+    func update(_ pad:Pad) {
+        let t=now()
+        guard pad.bits != report.bits || t-last>0.04 else {return}
+        last=t
+        if pad.bits==0 && report.bits==0 && max(abs(pad.lx),abs(pad.ly),abs(pad.rx),abs(pad.ry),abs(report.lx),abs(report.ly),abs(report.rx),abs(report.ry))<0.04 {return}
+        report=pad
+    }
+}
+final class Orbit: ObservableObject {
+    static let defaultPadSpeed=1.17, defaultStickSpeed=1.18, defaultPadGain=0.9
+    let preview=ControllerPreview()
+    let capture=MacCapture()
+    @Published var showSetup=false
+    @Published var showMenuBattery=UserDefaults.standard.bool(forKey:"menuBattery") {
+        didSet {
+            if !isTestRun {UserDefaults.standard.set(showMenuBattery,forKey:"menuBattery")}
+            statusChanged()
+        }
+    }
+    @Published var finding=false
+    private var tuneID=0
+    func findController() {
+        tuneID &+= 1
+        if finding {finding=false;return}
+        guard !isTestRun,live,hid.device != nil,layer != .steam else {flash("Connect the controller in Desktop mode");return}
+        finding=true
+        playNote(0,id:tuneID)
+    }
+    private func playNote(_ index:Int,id:Int) {
+        guard finding && tuneID==id else {return}
+        guard let device=hid.device,live,layer != .steam,index<Feedback.finderTune.count else {finding=false;return}
+        let (hz,beats)=Feedback.finderTune[index]
+        if hz>0 {feel.play(hz,beats*125-15,device:device)}
+        DispatchQueue.main.asyncAfter(deadline:.now()+Double(beats)*0.125) { [weak self] in self?.playNote(index+1,id:id) }
+    }
+    private let shortcutOverlay=ShortcutOverlay()
+    private var batteryAlert=BatteryAlert()
+    private var chords=ControllerChords()
+    private var grips=GripBuffer()
+    private var pendingHome=false
+    var testCommand:((ControllerCommand)->Void)?
+    var shortcutTime:()->Double=now
+    private func command(_ action:ControllerCommand) {
+        if isTestRun {testCommand?(action);return}
+        switch action {
+        case .help(let visible):
+            if visible {shortcutOverlay.show(self)} else {shortcutOverlay.hide()}
+        case .mute:flash(MacVolume.adjust(nil));pulse()
+        case .volume(let steps):flash(MacVolume.adjust(steps));pulse(.both,click:false)
+        case .screenshot:capture.screenshot()
+        case .startRecording:capture.start()
+        case .stopRecording:capture.stop()
+        case .game:change(layer == .steam ? .desk:.steam)
+        }
+    }
+    var transport:String {
+        guard let device=hid.device,let raw=IOHIDDeviceGetProperty(device,"Transport" as CFString) as? String else {return isTestRun ? "Bluetooth":"Connected"}
+        return raw.hasPrefix("Bluetooth") ? "Bluetooth":raw
+    }
+    @Published var context = PlayContext.outside
+    @Published var steamAuto = !UserDefaults.standard.bool(forKey:"disableSteam") {
+        didSet {UserDefaults.standard.set(!steamAuto,forKey:"disableSteam")}
+    }
+    @Published var rampageAuto = !UserDefaults.standard.bool(forKey:"disableRampage") {
+        didSet {UserDefaults.standard.set(!rampageAuto,forKey:"disableRampage")}
+    }
+    var stopStart:Double?
+    @Published var swapMenu = UserDefaults.standard.bool(forKey:"swapMenu") {
+        didSet {UserDefaults.standard.set(swapMenu,forKey:"swapMenu")}
+    }
+    var menuMask:Int {swapMenu ? 0x4000 : 0x40}
+    var viewMask:Int {swapMenu ? 0x40 : 0x4000}
+    var editorKey:(CGKeyCode,CGEventFlags)->Void = {Mac.key($0,$1)}
+    static let pages = [0,1,2,3,8,6,7,4,5]
+    let focusNav=FocusNavigation()
+    let textClicks=TextFieldClick()
+    @Published var highlight=FocusHighlight.load() {
+        didSet {focusNav.highlight=highlight;if !isTestRun {FocusHighlight.save(highlight)}}
+    }
+    var remoteSelection=RemoteSelection()
+    private var suppressA=false
+    private var lastPhysical=Pad()
+    private var lastProfile:Profile?
+    private var waitingForLift=false
+    // Universal Control cannot report the player's state. Alternate only
+    // after a complete drag and release. Keep explicit up/down bindings
+    // available for players that also change state through touch.
+    private var nextVideoSwipe=PointerGesture.videoUp
+    var testGesture:((PointerGesture)->Bool)?
+    @Published var macDpad=MacDpad(rawValue:UserDefaults.standard.string(forKey:"macDpad") ?? "") ?? .items {
+        didSet {if !isTestRun {UserDefaults.standard.set(macDpad.rawValue,forKey:"macDpad")};clearFocus()}
+    }
+    @Published var padDpad=IPadDpad(rawValue:UserDefaults.standard.string(forKey:"padDpad") ?? "") ?? .items {
+        didSet {if !isTestRun {UserDefaults.standard.set(padDpad.rawValue,forKey:"padDpad")};remoteSelection.reset()}
+    }
+    @Published var padTapDistance=(UserDefaults.standard.object(forKey:"iPadTapDistance") as? Double) ?? PadHover.defaultTap {
+        didSet {if !isTestRun {UserDefaults.standard.set(padTapDistance,forKey:"iPadTapDistance")}}
+    }
+    @Published var padConfirmation=PadConfirmation(rawValue:UserDefaults.standard.string(forKey:"padConfirmation") ?? "") ?? .space {
+        didSet {if !isTestRun {UserDefaults.standard.set(padConfirmation.rawValue,forKey:"padConfirmation")}}
+    }
+    @Published var padFullscreen=PadFullscreen.load() {
+        didSet {if !isTestRun {UserDefaults.standard.set(padFullscreen.rawValue,forKey:"padFullscreen")};nextVideoSwipe = .videoUp}
+    }
+    @Published var bindings=Bindings.load() {
+        didSet {
+            if !isTestRun {bindings.save()}
+            resetLogicalButtons(); waitingForLift=true
+        }
+    }
+    func clearFocus() {
+        if focusNav.engaged {focusNav.cancel()}
+        if keyboardSelection && pad.held(1) {suppressA=true}
+        keyboardSelection=false
+    }
+    func remoteScreen(held:Bool) {
+        if held {requestPad(padFullscreen == .window ? .videoFull:.windowFull);return}
+        switch padFullscreen {
+        case .window:requestPad(.windowFull)
+        case .player:requestPad(.videoFull)
+        case .swipe:performGesture(nextVideoSwipe)
+        case .doubleClick:performGesture(.doubleClick)
+        }
+    }
+    @Published var layout = Layout(rawValue:UserDefaults.standard.string(forKey:"layout") ?? "") ?? .standard {
+        didSet {UserDefaults.standard.set(layout.rawValue,forKey:"layout")}
+    }
+    @Published var dwell = UserDefaults.standard.bool(forKey:"dwell") {
+        didSet {UserDefaults.standard.set(dwell,forKey:"dwell")}
+    }
+    @Published var reverseScroll = UserDefaults.standard.bool(forKey:"reverseScroll") {
+        didSet {UserDefaults.standard.set(reverseScroll,forKey:"reverseScroll")}
+    }
+    @Published var scrollSpeed = (UserDefaults.standard.object(forKey:"scrollSpeed") as? Double) ?? 1 {
+        didSet {UserDefaults.standard.set(scrollSpeed,forKey:"scrollSpeed")}
+    }
+    @Published var dead = (UserDefaults.standard.object(forKey:"dead") as? Double) ?? 0.17 {
+        didSet {UserDefaults.standard.set(dead,forKey:"dead")}
+    }
+    @Published var repeatRate = (UserDefaults.standard.object(forKey:"repeatRate") as? Double) ?? 1 {
+        didSet {UserDefaults.standard.set(repeatRate,forKey:"repeatRate")}
+    }
+    @Published var dwellTime = (UserDefaults.standard.object(forKey:"dwellTime") as? Double) ?? 0.7 {
+        didSet {UserDefaults.standard.set(dwellTime,forKey:"dwellTime")}
+    }
+    @Published var testing = false
+    @Published var litButtons = 0
+    @Published var missionCount = 0
+    @Published var lastAction = "Press Steam to check routing"
+    @Published var controllerMode = false
+
+    @Published var autoCross = !UserDefaults.standard.bool(forKey:"disableCrossing") {
+        didSet { UserDefaults.standard.set(!autoCross,forKey:"disableCrossing") }
+    }
+    @Published var crossingEdge = CrossingEdge(rawValue:UserDefaults.standard.string(forKey:"crossingEdge") ?? "") ?? .right {
+        didSet { UserDefaults.standard.set(crossingEdge.rawValue,forKey:"crossingEdge") }
+    }
+    @Published var iPadScale = (UserDefaults.standard.object(forKey:"matchedPointerGain") as? Double) ?? Orbit.defaultPadGain {
+        didSet {UserDefaults.standard.set(iPadScale,forKey:"matchedPointerGain")}
+    }
+    @Published var protectPages = !UserDefaults.standard.bool(forKey:"disablePageGuard") {
+        didSet {
+            UserDefaults.standard.set(!protectPages,forKey:"disablePageGuard")
+            if !protectPages {resetSwipe()}
+        }
+    }
+    private var pageSwipe = PageSwipe()
+    var homePages = HomePages()
+    @Published var guardWidgets = !UserDefaults.standard.bool(forKey:"allowWidgets") {
+        didSet {
+            UserDefaults.standard.set(!guardWidgets,forKey:"allowWidgets")
+            if guardWidgets {homePages.home()} else {homePages.inApp()}
+        }
+    }
+    private var wheelPaused = false
+    private var wheelRefresh = 0.0
+    private var sentWheelTicks = 0
+    private var lastWheelSnapshot = 0.0
+    private var matchedPointer = SharedPointer()
+    private var hover = PadHover()
+    private var lastRemotePad = SurfaceMotion()
+    private var stickCross = SharedPointer()
+    private var guardingPages:Bool {
+        protectPages && bridgeStatus == .ready && !isTestRun && !testing && permissionsOK &&
+        (layer == .ipad || handoff?.remote == true) && ControlRoute.live?.pointer == true
+    }
+    private func resetSwipe() {
+        pageSwipe = PageSwipe(); homePages.lift()
+        matchedPointer = SharedPointer();hover=PadHover()
+        lastRemotePad = SurfaceMotion()
+        if wheelPaused {
+            PadBridge.pointer(PointerReport())
+            if hid.device == nil || hid.nativeMouse() {wheelPaused = false}
+        }
+    }
+    private func deliverPointer(_ step:CGPoint,_ p:Pad,at t:Double,stick:Bool = false) {
+        let gain = iPadScale * (assistUntil > t ? 2:1)
+        for report in matchedPointer.reports(delta:step,buttons:SharedPointer.buttons(p),gain:gain,at:t) {
+            remoteSelection.moved(CGPoint(x:report.x,y:report.y))
+            guard !dismissing else {continue}
+            cards.move(report,at:t)
+            PadBridge.pointer(report,stick:stick)
+        }
+    }
+    private func scrollInput(_ p:Pad) {
+        guard guardingPages else {
+            if wheelPaused {resetSwipe()}
+            return
+        }
+        let t = now()
+        if !wheelPaused || t >= wheelRefresh {
+            // One source for both axes. Never combine the firmware mouse and
+            // the virtual one after a Universal Control crossing.
+            guard hid.nativeMouse(false) else {resetSwipe();return}
+            wheelPaused = true
+            wheelRefresh = t+1.5
+        }
+        if PageSwipe.eligible(p) {pageSwipe.sample(p,at:t)}
+        else {pageSwipe = PageSwipe();homePages.lift()}
+        if SharedPointer.buttons(p) != 0 {homePages.inApp()}
+        if p.held(viewMask) && p.held(4096|2048) && !pad.held(4096|2048) {
+            if p.held(4096) {guardWidgets=true;homePages.home();flash("First Home page")}
+            else {homePages.inApp();flash("In-app scrolling")}
+            pulse(.left)
+        }
+        let delta = lastRemotePad.delta(p,at:t,speed:padSpeed)
+        let step=hover.move(p,at:t,modifier:viewMask,tap:padTapDistance)
+        deliverPointer(step == .zero ? delta:step,p,at:t)
+        if p.held(viewMask) && p.held(8192|1024) && !pad.held(8192|1024) {
+            adjustIPad(p.held(8192) ? 0.1:-0.1)
+        }
+    }
+    func adjustIPad(_ amount:Double) {
+        iPadScale = min(2.5,max(0.2,((iPadScale+amount)*10).rounded()/10))
+        lastAction = String(format:"iPad speed  %.1f×",iPadScale)
+        pulse(.right);flash(lastAction);recordStatus()
+    }
+    private func remoteStick(_ t:Double) {
+        let axes = Self.desktopAxes(pad,at:t,lastTouch:lastTouch,lastScroll:lastScroll,dead:dead,speed:speed)
+        if wheelPaused {
+            if axes.pointer != .zero {deliverPointer(axes.pointer,pad,at:t,stick:true)}
+        } else if layer == .desk, handoff?.remote == false,bridgeStatus == .ready,
+                  axes.pointer != .zero,SharedPointer.buttons(pad)==0 {
+            for frame in stickCross.reports(delta:axes.pointer,buttons:0,gain:1,at:t) {
+                PadBridge.pointer(frame,crossing:true)
+            }
+        }
+    }
+    @Published var closeWindow = !UserDefaults.standard.bool(forKey:"homeInsteadOfClose") {
+        didSet {UserDefaults.standard.set(!closeWindow,forKey:"homeInsteadOfClose")}
+    }
+    @Published var cardSwipe = CardSwipe.load() {
+        didSet {if !isTestRun {UserDefaults.standard.set(cardSwipe.rawValue,forKey:"cardGesture")}}
+    }
+    var cards=CardDismissal()
+    private var dismissing=false
+    func performGesture(_ gesture:PointerGesture,method:CardSwipe? = nil) {
+        guard !dismissing,SharedPointer.buttons(pad)==0 else {return}
+        let stroke=method ?? cardSwipe
+        if isTestRun {
+            if let testGesture, access, iPadTarget {finishGesture(gesture,sent:testGesture(gesture),method:stroke)}
+            return
+        }
+        guard guardingPages else {
+            if iPadTarget {flash("Enable Mac motion in iPad settings to use gestures")}
+            return
+        }
+        dismissing=true
+        pageSwipe=PageSwipe()
+        PadBridge.gesture(gesture,method:stroke) { [weak self] ok in
+            self?.finishGesture(gesture,sent:ok,method:stroke)
+        }
+    }
+    private func finishGesture(_ gesture:PointerGesture,sent:Bool,method:CardSwipe = .flick) {
+        dismissing=false
+        lastRemotePad=SurfaceMotion()
+        if sent {
+            switch gesture {
+            case .card:
+                lastAction=method.rawValue+" sent · aim again or press B to leave"
+            case .videoUp:nextVideoSwipe = .videoDown; lastAction="Swiped up on video · next swipe goes down"
+            case .videoDown:nextVideoSwipe = .videoUp; lastAction="Swiped down on video · next swipe goes up"
+            case .doubleClick:lastAction="Double-click sent"
+            case .singleClick:lastAction="Clicked on iPad"
+            }
+        } else {lastAction="Gesture interrupted · check the iPad pointer"}
+        pulse(sent ? .both:.left)
+        recordStatus()
+    }
+    // Keep remapped and default card actions behind the same fresh-hover check.
+    func dismissCard(at time:Double,method:CardSwipe? = nil) -> Bool {
+        guard !dismissing else {return true}
+        switch cards.tap(at:time) {
+        case .drag:performGesture(.card,method:method)
+        case .wait:flash(cards.active ? "Point at a card with the right stick or pad":"App Switcher timed out · hold Steam to reopen")
+        case .ordinary:return false
+        }
+        return true
+    }
+    var steamDown:Double?
+    var steamHeld = false
+    func remoteSteam(_ t:Double,down:Bool,pressed:Bool) -> Bool {
+        if pressed && (layer == .desk || layer == .ipad) && iPadTarget {
+            steamDown=t;steamHeld=false
+        }
+        guard let start=steamDown else {return false}
+        if !iPadTarget || dismissing {steamHeld=true}
+        if !steamHeld && t-start >= 0.5 && !dismissing {
+            steamHeld=true;homeCount+=1
+            requestPad(.switcher)
+        }
+        if !down {
+            steamDown=nil
+            if !steamHeld && !dismissing && t-lastHome > 0.30 {
+                lastHome=t;homeCount+=1
+                if !dismissCard(at:t) {
+                    if swipeInstead {assistSwipe()}
+                    else {requestPad(closeWindow ? .close:.home)}
+                }
+            }
+        }
+        return true
+    }
+    @Published var alternateHome = UserDefaults.standard.bool(forKey:"alternateHome") {
+        didSet {UserDefaults.standard.set(alternateHome,forKey:"alternateHome")}
+    }
+    @Published var swipeInstead = UserDefaults.standard.bool(forKey:"manualSwipeV2") {
+        didSet {UserDefaults.standard.set(swipeInstead,forKey:"manualSwipeV2")}
+    }
+    @Published var speedUnavailable = false
+    var speedRetries = 0
+    var speedPending = true
+    var assistUntil = 0.0
+    var handoff:PointerHandoff?
+    func updateNativeSpeed(_ t:Double) {
+        guard !isTestRun, layer == .ipad || handoff != nil else {return}
+        if assistUntil > 0 && t >= assistUntil {
+            assistUntil = 0; speedPending = true
+        }
+        guard speedPending else {return}
+        speedPending = false
+        if wheelPaused {speedUnavailable=false;return}
+        let ok = hid.tunePointer(macSpeed:padSpeed,scale:2.9,assist:assistUntil>t)
+        if ok {speedRetries = 0}
+        else if speedRetries < 2 {
+            speedRetries += 1
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.35) { [weak self] in self?.speedPending = true }
+        }
+        if speedUnavailable == ok {speedUnavailable = !ok}
+    }
+    func stopNativeSpeed() {
+        resetSwipe()
+        speedRetries = 0
+        hid.restorePointerSpeed()
+        assistUntil = 0
+        speedPending = true
+    }
+    func assistSwipe() {
+        assistUntil = now()+3
+        speedPending = true
+        lastAction = "Swipe down past the bottom twice"
+        flash(lastAction)
+        pulse(.both)
+        recordStatus()
+    }
+    var nextPointerCheck = 0.0
+    func beginHandoff(at t:Double,remote:Bool) {
+        guard hid.nativeMouse() else {return}
+        clearFocus();typedIn=nil; textClicks.cancel();padGesture=PadGesture()
+        handoff = PointerHandoff(started:t,remote:remote)
+        speedPending = true
+        direction = 0; motion = SurfaceMotion(); feel.reset()
+        check = -1
+    }
+    func endHandoff() {
+        guard handoff != nil else {return}
+        handoff = nil
+        remoteSelection.reset();cards.cancel()
+        stopNativeSpeed()
+        hid.ready = false; heartbeat = -5; check = -1
+        motion = SurfaceMotion();feel.reset()
+    }
+    func checkHandoff(_ t:Double) {
+        guard autoCross, layer == .desk, !testing, !isTestRun else {endHandoff();return}
+        guard !left && !right && !blocked && chord == 0 && !pad.held(0x0cc00000) && pad.rt < 4000 && pad.lt < 4000 else {return}
+        guard handoff != nil || t >= nextPointerCheck else {return}
+        if let state = ControlRoute.live, !state.pointer, handoff?.remote==true {
+            endHandoff();return
+        }
+        if ControlRoute.live?.pointer == true {
+            if handoff == nil {beginHandoff(at:t,remote:true)}
+            else {handoff?.remote = true}
+            return
+        }
+        nextPointerCheck = t+0.10
+        let point = NSEvent.mouseLocation, frames = NSScreen.screens.map(\.frame)
+        let visible = Target.visible?() ?? true
+        // The user-selected edge is authoritative. Hidden coordinates can drift
+        // outside a different edge while a video or text editor hides the cursor.
+        if ControlRoute.live == nil, !visible, handoff == nil, hid.ready, t-lastTouch > 0.15,
+           (iPadFocused() || crossingEdge.atBoundary(point,frames:frames)) {
+            beginHandoff(at:t,remote:true)
+        }
+        if handoff?.finished(at:t,point:point,frames:frames,visible:ControlRoute.live == nil ? visible:true) == true {
+            endHandoff()
+        }
+    }
+    var statusChanged:()->Void = {}
+    var previousConflict = 0
+    // A diagnostic for this Mac's right edge. Run the stick path with a
+    // bounded synthetic deflection. A crossing test alone never clicks or types.
+    enum iPadCheck {case crossing,stay,fullscreen,lower,close,switcher}
+    private var checkAction=iPadCheck.crossing
+    private var testIssued=false
+    private var testSwipe:PointerGesture?
+    @Published var checkingPad=false
+    private var stickTest:(start:Double,remote:Double?,origin:CGPoint)?
+    // Voice Control and other accessibility clients can try the same
+    // D-pad paths as the controller while watching the iPad display.
+    var canTryRemote:Bool {
+        page == 3 && live && !blocked && !checkingPad && !dismissing &&
+        guardingPages && SharedPointer.buttons(pad) == 0 && !pad.held(0x3c00)
+    }
+    func trySection(back:Bool) {
+        guard canTryRemote, !cards.active, padDpad == .items else {return}
+        remoteSelection.mark()
+        requestPad(back ? .previous:.tab)
+    }
+    func tryDirection(_ direction:Physical) {
+        guard canTryRemote, [.left,.right,.up,.down].contains(direction) else {return}
+        var tap=Pad()
+        tap.bits=direction.bit
+        let t=now()
+        if padDpad == .items && !cards.active {
+            var key:PadShortcut?
+            _=remoteSelection.sample(tap,items:true,modifier:viewMask,time:t){key=$0}
+            _=remoteSelection.sample(Pad(),items:true,modifier:viewMask,time:t){_ in}
+            if let key {requestPad(key)}
+        } else {
+            var step=PadHover()
+            deliverPointer(step.move(tap,at:t,modifier:viewMask,tap:padTapDistance),tap,at:t)
+        }
+    }
+    func trySelect() {
+        guard canTryRemote else {return}
+        if padDpad == .items && !cards.active {
+            guard remoteSelection.active else {flash("Select a D-pad item first");return}
+            confirmRemoteItem()
+            return
+        }
+        remoteSelection.reset()
+        cards.cancel()
+        performGesture(.singleClick)
+    }
+    func backOnPad() {
+        // Focus remains active across an entire Files browsing session. It
+        // does not mean we are in an overlay or on the Home Screen.
+        requestPad(cards.active ? .home:.back)
+    }
+    private func confirmRemoteItem() {
+        requestPad(padConfirmation.key,focusAfter:padConfirmation.focusNext)
+    }
+    func trySwitcher() {
+        if canTryRemote {requestPad(.switcher)}
+        else {testStickCrossing(.switcher)}
+    }
+    func tryCardSwipe() {
+        guard canTryRemote, cards.active else {return}
+        _=dismissCard(at:now())
+    }
+    func returnToMac() {
+        guard canTryRemote,stickTest==nil,ControlRoute.live?.pointer==true else {return}
+        let screen=CGDisplayBounds(CGMainDisplayID())
+        checkAction = .crossing
+        testIssued=false;testSwipe=nil;checkingPad=true
+        stickTest=(now(),now()-0.2,CGPoint(x:screen.midX,y:screen.midY))
+    }
+    func testStickCrossing(_ action:iPadCheck = .crossing) {
+        guard layer == .desk, live, permissionsOK, !blocked, !testing, autoCross, crossingEdge == .right,
+              bridgeStatus == .ready, ControlRoute.live?.pointer == false, stickTest == nil,
+              let origin=CGEvent(source:nil)?.location, !left,!right else {flash("Start on the Mac desktop with your controller connected");return}
+        checkAction=action;testIssued=false;testSwipe=nil;checkingPad=true
+        stickTest=(now(),nil,origin)
+        lastAction="Testing right stick…"
+        recordStatus()
+    }
+    private func testMotion(_ raw:Pad) -> Pad {
+        guard let test=stickTest else {return raw}
+        let t=now()
+        let active=layer == .desk && !testing && live && permissionsOK && bridgeStatus == .ready &&
+            raw.bits & 0x06efffff == 0 && raw.rt<3000 && raw.lt<3000 && max(abs(raw.rx),abs(raw.ry),abs(raw.lx),abs(raw.ly))<0.22
+        let remote=ControlRoute.live?.pointer == true
+        if remote && test.remote==nil {stickTest?.remote=t}
+        let returned=test.remote != nil && !remote
+        if !active || returned || t-test.start>4 || (test.remote == nil && t-test.start>2.5) {
+            stickTest=nil;checkingPad=false
+            if returned && checkAction != .crossing && testIssued {
+                CGWarpMouseCursorPosition(test.origin)
+                recordStatus();return raw
+            }
+            lastAction = !active ? "Stick test interrupted":returned ? "Right stick crossed to iPad and back":remote ? "Crossed to iPad · return manually":"No iPad crossing detected"
+            if active && !remote {CGWarpMouseCursorPosition(test.origin)}
+            flash(lastAction);recordStatus()
+            return raw
+        }
+        var simulated=raw
+        let elapsed=t-(test.remote ?? t)
+        let extra=checkAction != .crossing
+        if extra && remote && elapsed>0.2 && elapsed<0.47 && !testIssued {
+            testIssued=true
+            if checkAction == .stay {
+                stickTest=nil;checkingPad=false
+                lastAction="Pointer on iPad"
+                return raw
+            }
+            if checkAction == .switcher {
+                // Leave the pointer on iPad. A fresh, deliberate hover is
+                // still required before any card gesture can be sent.
+                stickTest=nil;checkingPad=false
+                requestPad(.switcher)
+                return raw
+            }
+            if checkAction == .lower {
+                testSwipe = .videoDown
+                performGesture(.videoDown)
+            } else if checkAction == .fullscreen {
+                if padFullscreen == .swipe {testSwipe=nextVideoSwipe}
+                remoteScreen(held:false)
+            }
+            else {requestPad(.close)}
+        }
+        simulated.rx=elapsed < 0.18 ? 0.9:(extra && elapsed<1.4 ? 0:-0.9)
+        // The iPad can be taller than the Mac. After a video drag, steer
+        // the diagnostic pointer away from the top/bottom corner before
+        // crossing back. Real controller input still cancels the test.
+        if let testSwipe,!dismissing,nextVideoSwipe != testSwipe,
+           elapsed>=0.95,elapsed<1.18 {
+            simulated.ry = testSwipe == .videoUp ? -0.62 : 0.62
+        }
+        return simulated
+    }
+    var lastTouch = -10.0
+    let feel = Feedback()
+    @Published var strength = (UserDefaults.standard.object(forKey:"strength") as? Double) ?? 0.95 {
+        didSet {UserDefaults.standard.set(strength,forKey:"strength")}
+    }
+    @Published var texture = !UserDefaults.standard.bool(forKey:"noTexture") {
+        didSet {UserDefaults.standard.set(!texture,forKey:"noTexture")}
+    }
+    @Published var vibrationError = false
+    func pulse(_ side:Feedback.Side = .both,click:Bool = true) {
+        if !isTestRun && layer != .steam {
+            feel.pulse(side,click:click,strength:strength,device:hid.device)
+        }
+    }
+    var lastScroll = -10.0
+    static func desktopAxes(_ p:Pad,at t:Double,lastTouch:Double,lastScroll:Double,dead:Double,speed:Double) -> (pointer:CGPoint,scroll:CGPoint) {
+        func curve(_ x:Double)->Double {
+            let n = max(0,(abs(x)-dead)/(1-dead))
+            return (x < 0 ? -1 : 1) * n * (0.22+0.78*n)
+        }
+        let factor = (p.held(32) ? 4.5 : 21) * speed
+        let aiming = p.held(0x100000 | 32) || max(abs(p.rx),abs(p.ry)) > 0.35
+        let scrolling = p.held(0x1000000) || max(abs(p.lx),abs(p.ly)) > 0.35
+        let pointer = aiming && !p.held(0x200000) && t-lastTouch > 0.1 ? CGPoint(x:curve(p.rx)*factor,y:-curve(p.ry)*factor):.zero
+        let scroll = scrolling && !p.held(0x2000000) && t-lastScroll > 0.1 ? CGPoint(x:-curve(p.lx),y:curve(p.ly)):.zero
+        return (pointer,scroll)
+    }
+    var padSteps = 0
+    var isTestRun = CommandLine.arguments.contains("--test")
+    var previousSnapshot = ""
+    func recordStatus() {
+        guard !isTestRun else {return}
+        let snap = "\(ProcessInfo.processInfo.processIdentifier) | \(status) | AX=\(access) HID=\(listen) open=\(hid.opened) active=\(hid.ready) | Bridge=\(bridgeStatus) Stick=\(PadBridge.stickReports) Pad=\(PadBridge.padReports) Scroll=\(sentWheelTicks) Steam=\(missionCount+homeCount) | \(lastAction)"
+        guard snap != previousSnapshot else {return}
+        previousSnapshot = snap
+        UserDefaults.standard.set(snap,forKey:"runningState")
+        statusChanged()
+    }
+    @Published var sample = Pad()
+    var sampleTime = 0.0
+    var dwellStart = [Double?](repeating:nil,count:2)
+    @Published var progress = [0.0,0.0]
+    func clearDwell() {
+        dwellStart = [nil,nil]
+        if progress != [0,0] {progress = [0,0]}
+    }
+    func dwellTick(_ t:Double) {
+        guard layer == .board && dwell && usingPads else {return}
+        for index in 0...1 {
+            guard let start = dwellStart[index] else {continue}
+            let target = index == 0 ? leftSpot:rightSpot
+            let key = grid[target.row][target.col]
+            if !pad.held(index == 0 ? 0x2000000:0x200000) || key == "Return" || key == "Done" {
+                dwellStart[index] = nil;progress[index] = 0;continue
+            }
+            let part = floor((t-start)/dwellTime*24)/24
+            if part >= 1 {
+                dwellStart[index] = nil; progress[index] = 0
+                select(key,side:index == 0 ? .left:.right)
+            } else if progress[index] != part {progress[index] = part}
+        }
+    }
+    func setTesting(_ enabled:Bool) {
+        reset();testing = enabled;sample = Pad();blocked = true
+        if enabled {litButtons = 0}
+    }
+    @Published var page = 0 {
+        didSet {if page != 7 && testing {setTesting(false)}}
+    }
+    @Published var theme = KeyTheme(rawValue:UserDefaults.standard.string(forKey:"theme") ?? "") ?? .console {
+        didSet {UserDefaults.standard.set(theme.rawValue,forKey:"theme")}
+    }
+    @Published var compact = UserDefaults.standard.bool(forKey:"compact") {
+        didSet {UserDefaults.standard.set(compact,forKey:"compact")}
+    }
+    var permissionsOK:Bool {access && listen && hid.opened}
+    var guideFocused = {false}
+    var closeGuide:()->Void = {}
+    @Published var layer = Layer.desk
+    @Published var row = 1; @Published var col = 4
+    @Published var shift = false; @Published var symbols = false
+    @Published var status = "Looking for controller…"
+    @Published var access = false; @Published var listen = false
+    @Published var live = false
+    @Published var speed = UserDefaults.standard.double(forKey:"speed") == 0 ? Orbit.defaultStickSpeed : UserDefaults.standard.double(forKey:"speed") {
+        didSet { UserDefaults.standard.set(speed,forKey:"speed") }
+    }
+    @Published var auto = (UserDefaults.standard.object(forKey:"auto") as? Bool) ?? true {
+        didSet { if !isTestRun {UserDefaults.standard.set(auto,forKey:"auto")};textClicks.cancel() }
+    }
+
+    @Published var homeCount = 0
+    @Published var feedback = ""
+    var flash: (String)->Void = {_ in}
+    var lastHome = -1.0
+    var voiceStart:Double?
+    lazy var routeRemote:()->Bool = { [weak self] in
+        guard let self, Target.visible?() == false else {return false}
+        return self.crossingEdge.atBoundary(NSEvent.mouseLocation,frames:NSScreen.screens.map(\.frame))
+    }
+    var mission = Mac.mission
+    var media = Mac.focusedPlay
+    var enterKey:()->Void = {Mac.key(36)}
+    var inputField:()->AXUIElement? = TextFieldProbe.focusedEditor
+    static let sites=[("YouTube","youtube.com"),("Facebook","facebook.com"),
+                      ("Instagram","instagram.com"),("GitHub","github.com")]
+    @Published var addressBrowser:pid_t? {didSet {siteIndex=nil}}
+    @Published var siteIndex:Int?
+    func openSite(_ index:Int) {
+        guard layer == .board,Self.sites.indices.contains(index),let pid=addressBrowser,
+              let browser=NSWorkspace.shared.frontmostApplication,browser.processIdentifier==pid,
+              Mac.browsers.contains(browser.bundleIdentifier?.lowercased() ?? ""),
+              let app=browser.bundleURL,let url=URL(string:"https://"+Self.sites[index].1),
+              !isTestRun,!iPadTarget else {return}
+        typedIn=nil
+        change(returnLayer)
+        NSWorkspace.shared.open([url],withApplicationAt:app,configuration:NSWorkspace.OpenConfiguration(),completionHandler:nil)
+    }
+    private func submitKeyboard() {
+        typedIn=nil
+        if let pid=addressBrowser {
+            guard isTestRun || NSWorkspace.shared.frontmostApplication?.processIdentifier==pid else {
+                change(returnLayer);return
+            }
+            enterKey()
+            change(returnLayer)
+        } else {enterKey()}
+    }
+    private var typedIn:AXUIElement?
+    func editorClicked() {typedIn=nil}
+    private func didType() {
+        if typedIn==nil {typedIn=inputField()}
+    }
+    private func submitTypedField() -> Bool {
+        guard let old=typedIn else {return false}
+        typedIn=nil
+        guard let current=inputField(),CFEqual(old,current) else {return false}
+        enterKey()
+        return true
+    }
+    @Published var caps = false
+    var fullScreen = Mac.fullScreen
+    var viewDown:Double?
+    var iPadSelectDown:Double?
+    private var ipadBDown:Double?
+    @Published var miniPlayer = !UserDefaults.standard.bool(forKey:"ipadBBack") {
+        didSet {ipadBDown=nil;if !isTestRun {UserDefaults.standard.set(!miniPlayer,forKey:"ipadBBack")}}
+    }
+    var precisionDown:Double?
+    var mouseButton:(Bool,Int)->Void = {down,clicks in
+        Mac.mouse(down ? .leftMouseDown:.leftMouseUp,clicks:clicks)
+    }
+    var dictate = Mac.dictation
+    var endDictation:()->Void = {Mac.key(53)}
+    var dictationTarget:()->pid_t? = {NSWorkspace.shared.frontmostApplication?.processIdentifier}
+    private var dictationSession:(pid:pid_t,started:Double)?
+    @discardableResult func stopDictation() -> Bool {
+        guard let session = dictationSession else {return false}
+        dictationSession = nil
+        guard dictationTarget() == session.pid, now()-session.started < 30 else {return false}
+        endDictation()
+        flash("Stop dictation")
+        pulse(.both)
+        return true
+    }
+    var iPadFocused = { ControlRoute.live?.keyboard == true }
+    var sendToPad:((PadShortcut)->Bool)?
+    var historyKey:(CGKeyCode,CGEventFlags)->Void = {Mac.key($0,$1)}
+    private var backTarget:Bool?
+    @Published var remoteFocus = false
+    @Published var bridgeStatus:PadResult = .noService
+    private var nextBridgeCheck = 0.0
+    var iPadTarget:Bool {
+        if !isTestRun, let route = ControlRoute.live {return route.pointer}
+        return layer == .ipad || handoff?.remote == true || routeRemote()
+    }
+    private var commandSequence:UInt64=0
+    func requestPad(_ action:PadShortcut,focusAfter:Bool = false) {
+        commandSequence &+= 1
+        let sequence=commandSequence
+        cards.cancel()
+        if isTestRun {
+            if access {_ = sendToPad?(action)}
+            return
+        }
+        guard access else {return}
+        lastAction = "Checking iPad focus…"
+        recordStatus()
+        PadBridge.run(action) { [weak self] result in
+            guard let self else {return}
+            if result == .sent {
+                self.bridgeStatus = .ready
+                if focusAfter {
+                    // Optional for apps which open a group without focusing
+                    // a child. Never click or press Return a second time.
+                    DispatchQueue.main.asyncAfter(deadline:.now()+0.42) { [weak self] in
+                        guard let self, self.commandSequence==sequence, self.padConfirmation.focusNext,
+                              self.remoteSelection.active, self.padDpad == .items, self.guardingPages,
+                              self.live, !self.blocked, !self.dismissing, !self.cards.active,
+                              ControlRoute.live?.keyboard==true else {return}
+                        self.requestPad(.tab)
+                    }
+                }
+                switch action {
+                case .home,.alternate,.close:
+                    self.homePages.home();self.nextVideoSwipe = .videoUp
+                case .left,.right,.up,.down,.tab,.previous:break
+                default: self.homePages.inApp()
+                }
+                switch action {
+                case .left,.right,.up,.down:self.lastAction = "iPad · Move selection"
+                case .tab,.previous:self.lastAction = "iPad · Change section"
+                case .escape:self.lastAction = "iPad · Escape"
+                case .openItem,.openDown:self.lastAction = "iPad · Open selection"
+                case .enter:self.lastAction = "iPad · Return"
+                case .dictation:self.lastAction = "Dictation shortcut sent · select a text field on iPad"
+                case .videoFull: self.lastAction = "iPad  ·  Player fullscreen key sent"
+                case .windowFull: self.lastAction = "iPad  ·  Window fullscreen key sent"
+                case .backspace: self.lastAction = "iPad  ·  Backspace sent"
+                case .close: self.lastAction = "iPad  ·  Close window sent"
+                case .switcher:
+                    guard self.iPadTarget,self.commandSequence==sequence else {return}
+                    self.remoteSelection.reset()
+                    self.cards.arm(at:now())
+                    self.lastAction = self.protectPages ? "Aim at a card · Steam to dismiss · X for alternate gesture":"Enable matched iPad movement to dismiss cards"
+                    self.flash(self.lastAction)
+                case .home: self.lastAction = "iPad  ·  Globe-H sent"
+                case .alternate: self.lastAction = "iPad  ·  ⌘H sent"
+                case .play: self.lastAction = "iPad  ·  Space sent"
+                case .back: self.lastAction = "iPad  ·  Back sent"
+                case .forward: self.lastAction = "iPad  ·  Forward sent"
+                }
+                self.pulse(.right)
+            } else {
+                if result == .noDriver || result == .noService {self.bridgeStatus = result}
+                self.lastAction = result.label
+                self.pulse(.left,click:false)
+                self.flash(result.label)
+            }
+            self.recordStatus()
+        }
+    }
+    func homeButton() {
+        guard now()-lastHome > 0.48 else {return}
+        lastHome = now()
+        let remote = iPadTarget
+        if layer == .board || layer == .hub {change(returnLayer)}
+        if remote {
+            homeCount += 1
+            if swipeInstead {assistSwipe()}
+            else {requestPad(alternateHome ? .alternate:.home)}
+        } else {
+            pulse()
+            missionCount += 1
+            lastAction = "Mac  ·  Mission Control"
+            mission()
+            recordStatus()
+        }
+    }
+    func voiceButton() {
+        if iPadTarget {return}
+        if stopDictation() {return}
+        if layer == .board || layer == .hub { change(.desk) }
+        if let pid = dictationTarget() {dictationSession = (pid,now())}
+        dictate()
+        pulse(.both)
+    }
+    var show: ()->Void = {}
+    let hid = Receiver()
+    var pad = Pad(), old = Pad()
+    var left = false, right = false, count = 0
+    var lastClick = 0.0, lastPoint = CGPoint.zero
+    var heartbeat = -5.0, check = -1.0, chord = 0.0, next = 0.0
+    var keyboardSelection = false
+    var direction = 0, blocked = false
+    var caret = 0, caretNext = 0.0
+    var sendArrow: (CGKeyCode)->Void = { Mac.key($0) }
+    func arrow(_ d:Int) {
+        if let key = [1024:125,2048:124,4096:123,8192:126][d] {sendArrow(CGKeyCode(key))}
+    }
+    func axisDirection(_ x:Double,_ y:Double,previous:Int) -> Int {
+        let a = abs(x), b = abs(y)
+        guard max(a,b) > (previous == 0 ? 0.54:0.37) else {return 0}
+        let horizontal = (previous == 2048 || previous == 4096)
+        if a > b || (horizontal && a > b*0.84) {
+            if !horizontal && previous != 0 && b > a*0.84 {return y>0 ? 8192:1024}
+            return x>0 ? 2048:4096
+        }
+        return y>0 ? 8192:1024
+    }
+    var heldKeys = Set<CGKeyCode>()
+    var returnLayer = Layer.desk
+    struct KeySpot:Equatable {
+        var row:Int, col:Int
+    }
+    @Published var leftSpot = KeySpot(row:2,col:3)
+    @Published var rightSpot = KeySpot(row:2,col:6)
+    @Published var usingPads = !UserDefaults.standard.bool(forKey:"dpadOnly")
+    @Published var dpadOnly = UserDefaults.standard.bool(forKey:"dpadOnly") {
+        didSet {UserDefaults.standard.set(dpadOnly,forKey:"dpadOnly");usingPads = !dpadOnly;clearDwell();cancelPadReturn()}
+    }
+    static let returnDelay = 0.4
+    @Published private(set) var returnProgress = 0.0
+    private var returnStarts = [Double?](repeating:nil,count:2)
+    private var lastReturnSample = -1.0
+    func cancelPadReturn() {
+        returnStarts[0] = nil
+        returnStarts[1] = nil
+        if returnProgress != 0 {returnProgress = 0}
+    }
+    @Published var padSpeed = UserDefaults.standard.double(forKey:"padSpeed") == 0 ? Orbit.defaultPadSpeed : UserDefaults.standard.double(forKey:"padSpeed") {
+        didSet {UserDefaults.standard.set(padSpeed,forKey:"padSpeed");speedPending = true}
+    }
+    @Published var fullPads = UserDefaults.standard.bool(forKey:"fullPads") {
+        didSet {UserDefaults.standard.set(fullPads,forKey:"fullPads")}
+    }
+    @Published var gestures=UserDefaults.standard.bool(forKey:"twoPadGestures") {
+        didSet {
+            padGesture=PadGesture()
+            if !isTestRun {UserDefaults.standard.set(gestures,forKey:"twoPadGestures")}
+        }
+    }
+    private var padGesture=PadGesture()
+    var motion = SurfaceMotion()
+    var typeText: (String)->Void = {Mac.key(0,text:$0)}
+    func spot(_ x:Double,_ y:Double,left:Bool,previous:KeySpot,continuing:Bool) -> KeySpot {
+        // Each thumb covers six columns, including a two-column overlap.
+        let fraction = max(0,min(1,(x+1)/2))
+        let u = fullPads ? fraction : (left ? 0 : 0.4) + min(0.99999,max(0.00001,fraction))*0.6
+        let v = max(0,min(5,(1-y)*2.5))
+        if continuing {
+            let w = widths(previous.row)
+            let from = w.prefix(previous.col).reduce(0,+)
+            if v >= Double(previous.row)-0.065 && v < Double(previous.row+1)+0.065 &&
+                u*10 >= from-0.065 && u*10 < from+w[previous.col]+0.065 {return previous}
+        }
+        let i = min(4,Int(v))
+        return KeySpot(row:i,col:column(i,u))
+    }
+    func keyboardPads(_ p:Pad,_ before:Pad,at t:Double = now()) -> Bool {
+        let l = 0x2000000, r = 0x200000
+        let lc = p.held(0x4000000) && !before.held(0x4000000)
+        let rc = p.held(0x400000) && !before.held(0x400000)
+        guard !dpadOnly else {return false}
+        if !usingPads {
+            // Only a new, continuous touch can bring the pointers back. A thumb
+            // parked on one pad must not count toward a hold on the other.
+            guard direction == 0, !p.held(0x000fffff), p.lt < 5000, p.rt < 5000 else {
+                cancelPadReturn()
+                return false
+            }
+            if t-lastReturnSample > 0.09 {cancelPadReturn()}
+            lastReturnSample = t
+            for i in 0...1 {
+                let mask = i == 0 ? l:r
+                if !p.held(mask) {returnStarts[i] = nil}
+                else if !before.held(mask) {returnStarts[i] = t}
+            }
+            guard let first = returnStarts.compactMap({$0}).min() else {
+                cancelPadReturn()
+                return false
+            }
+            let fraction = (t-first)/Self.returnDelay
+            if fraction < 1 {
+                let step = floor(fraction*20)/20
+                if step != returnProgress {returnProgress = step}
+                return false
+            }
+            let isLeft = returnStarts[0] == first
+            cancelPadReturn()
+            clearDwell()
+            usingPads = true
+            if p.held(l) {leftSpot = spot(p.leftX,p.scroll,left:true,previous:leftSpot,continuing:false)}
+            if p.held(r) {rightSpot = spot(p.px,p.py,left:false,previous:rightSpot,continuing:false)}
+            let chosen = isLeft ? leftSpot:rightSpot
+            row = chosen.row; col = chosen.col
+            if texture {pulse(isLeft ? .left:.right,click:false)}
+            return true
+        }
+        for isLeft in [true,false] {
+            let mask = isLeft ? l:r
+            let click = isLeft ? lc:rc
+            let index = isLeft ? 0:1
+            if !p.held(mask) || click {
+                dwellStart[index] = nil
+                if progress[index] != 0 {progress[index] = 0}
+            }
+            var target = isLeft ? leftSpot:rightSpot
+            if p.held(mask) && !(click && before.held(mask)) {
+                let new = spot(isLeft ? p.leftX:p.px,isLeft ? p.scroll:p.py,left:isLeft,previous:target,continuing:before.held(mask))
+                if new != target || !before.held(mask) {
+                    if dwell && !click && !p.held(isLeft ? 0x4000000:0x400000) {
+                        dwellStart[index] = now();progress[index] = 0
+                    }
+                    if texture && !click {pulse(isLeft ? .left:.right,click:false)}
+                    if deleting?.mask == (isLeft ? 0x4000000:0x400000) {deleting=nil}
+                    target = new
+                    if isLeft {leftSpot = target} else {rightSpot = target}
+                    row = target.row; col = target.col
+                    if !usingPads {usingPads = true}
+                }
+            }
+            if click && (p.held(mask) || before.held(mask)) {
+                usingPads = true;row = target.row;col = target.col
+                select(grid[target.row][target.col],side:isLeft ? .left:.right,heldBy:isLeft ? 0x4000000:0x400000)
+                if layer != .board {return true}
+            }
+        }
+        return lc || rc
+    }
+    var grid:[[String]] {
+        if layer == .hub { return shortcuts }
+        return keyboardGrid
+    }
+    var keyboardGrid:[[String]] {
+        var rows = symbols ? marks : letters
+        if layout == .code {rows[0] = symbols ? letters[0] : "()[]{}=;:+"
+            if symbols {rows[3] = "!@#$%^&*()"}
+        }
+        return rows.map { ($0).map{(shift != caps) ? String($0).uppercased() : String($0)} } +
+          [[symbols ? "ABC" : "#+=",shift ? "⇧ ON" : "⇧","Space","⌫","Return","Done"]]
+    }
+    func widths(_ i:Int) -> [Double] {
+        layer == .hub ? [1,1,1,1] : Self.keyboardWidths(i)
+    }
+    static func keyboardWidths(_ i:Int) -> [Double] {
+        i == 4 ? [1.3,1.2,4,1,1.2,1.3] : Array(repeating:1,count:10)
+    }
+    func start() {
+        focusNav.onInvalidate = { [weak self] in self?.clearFocus() }
+        focusNav.onNativeConfirm = { [weak self] in self?.enterKey() }
+        focusNav.onEditorActivated = { [weak self] in self?.textClicks.clicked(at:$0,source:.controller) }
+        if isTestRun {inputField={nil};bindings=Bindings();macDpad = .items;padFullscreen = .swipe;padDpad = .items}
+        feel.report = { [weak self] result in
+            if let self, self.vibrationError != (result != 0) {self.vibrationError = result != 0}
+        }
+        if !isTestRun {hid.receive = { [weak self] p in self?.input(p) }}
+        hid.disconnected = { [weak self] in self?.reset() }
+        hid.start()
+        tick()
+        let timer = Timer(timeInterval:1/90,repeats:true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(timer,forMode:.common)
+    }
+    func reset() {
+        shortcutOverlay.hide();chords=ControllerChords();grips=GripBuffer()
+        if finding {finding=false}
+        typedIn=nil
+        stickTest=nil;checkingPad=false
+        if layer == .ipad {stopNativeSpeed()}
+        endHandoff()
+        cancelPadReturn()
+        feel.reset();stopStart = nil;clearDwell();release(); voiceStart = nil; motion = SurfaceMotion()
+        pad = Pad(); old = Pad(); direction = 0; caret = 0; chord = 0; blocked = false
+    }
+    // A physical press owns the repeat. Dwell selection always deletes once.
+    var deleteKey:()->Void = {Mac.key(51)}
+    var deleteTarget:()->pid_t? = {NSWorkspace.shared.frontmostApplication?.processIdentifier}
+    private var deleting:(mask:Int,start:Double,due:Double,pid:pid_t)?
+    static func deleteInterval(held:Double,rate:Double)->Double {
+        let ramp = min(1,max(0,(held-0.55)/2.6))
+        return 1/min(32,(1+2.35*ramp)*min(1.6,max(0.4,rate))/0.105)
+    }
+    func startDelete(_ mask:Int,at t:Double = now()) {
+        deleting = nil
+        if mask != 0, layer == .board || layer == .desk, let pid = deleteTarget() {
+            deleting = (mask,t,t+0.37,pid)
+        }
+        deleteKey()
+    }
+    func repeatDelete(at t:Double) {
+        guard let hold = deleting else {return}
+        guard layer == .board || layer == .desk, !blocked, !iPadTarget, pad.held(hold.mask) else {deleting=nil;return}
+        guard t >= hold.due else {return}
+        guard deleteTarget() == hold.pid else {deleting=nil;return}
+        // Never burst through queued deletes after a slow frame.
+        deleting?.due = t + Self.deleteInterval(held:t-hold.start,rate:repeatRate)
+        deleteKey()
+    }
+    private func resetLogicalButtons() {
+        release()
+        pad=Pad();old=Pad();direction=0;caret=0
+        stopStart=nil;voiceStart=nil;suppressA=false
+    }
+    func release() {
+        padGesture=PadGesture()
+        textClicks.cancel()
+        cancelShake();cards.cancel();clearFocus();remoteSelection.reset()
+        steamDown=nil;steamHeld=false;pendingHome=false
+        deleting = nil
+        ipadBDown=nil;iPadSelectDown=nil;viewDown = nil; precisionDown = nil; backTarget = nil
+        if left { mouseButton(false,count) }
+        if right { Mac.mouse(.rightMouseUp,.right,clicks:1) }
+        left = false; right = false
+        keys([])
+    }
+    func keys(_ wanted:Set<CGKeyCode>) {
+        for code in heldKeys.symmetricDifference(wanted) {
+            let e = CGEvent(keyboardEventSource:nil,virtualKey:code,keyDown:wanted.contains(code))
+            if code == 56 || code == 59 {e?.type = .flagsChanged}
+            var flags:CGEventFlags = []
+            if wanted.contains(56) {flags.insert(.maskShift)}
+            if wanted.contains(59) {flags.insert(.maskControl)}
+            e?.flags = flags; e?.post(tap:.cghidEventTap)
+        }
+        heldKeys = wanted
+    }
+    func change(_ to:Layer) {
+        addressBrowser=nil
+        stickTest=nil;checkingPad=false
+        if layer == .ipad {stopNativeSpeed()}
+        endHandoff()
+        cancelPadReturn()
+        if to != .desk || layer != .board {typedIn=nil}
+        if to == .desk || to == .play {returnLayer = to}
+        else if layer == .desk || layer == .play {returnLayer = layer}
+        feel.reset();stopStart = nil;clearDwell();voiceStart = nil; release(); keyboardSelection = false; direction = 0; caret = 0; blocked = true
+        motion = SurfaceMotion()
+        usingPads = !dpadOnly
+        leftSpot = KeySpot(row:2,col:3);rightSpot = KeySpot(row:2,col:6)
+        caps = false; shift = false; symbols = false
+        row = to == .board ? 2 : 0; col = to == .board ? 3 : 0
+        layer = to
+        if to == .steam || to == .ipad { hid.ready = false; heartbeat = -5 }
+        if to == .ipad {hid.nativeMouse();speedPending = true}
+        check = -1
+        show()
+        if to != .board && to != .hub && live && permissionsOK { flash(to == .ipad ? "iPad  •  Native pointer" : sessionLabel) }
+    }
+    func holdCenter(_ t:Double)->Bool {
+        if let start = voiceStart, t-start >= 0.48 && pad.held(0x10) {
+            change(layer == .hub ? returnLayer : .hub)
+            return true
+        }
+        return false
+    }
+    func tick() {
+        let t = now()
+        if !isTestRun && ControlRoute.live?.pointer != true {cards.cancel();remoteSelection.reset()}
+        if wheelPaused {
+            if !guardingPages || t-hid.last > 0.075 {resetSwipe()}
+            else if !dismissing,let raw = pageSwipe.take(), let packet = guardWidgets ? homePages.filter(raw):raw {
+                PadBridge.scroll(packet,finger:pageSwipe.finger) { [weak self] sent in
+                    guard let self else {return}
+                    if sent {
+                        self.sentWheelTicks += 1
+                        if now()-self.lastWheelSnapshot > 0.5 {self.lastWheelSnapshot=now();self.recordStatus()}
+                    }
+                }
+            }
+        }
+        if t-hid.last > 0.12 {ipadBDown=nil;steamDown=nil;pendingHome=false;grips=GripBuffer()}
+        if t-check > 0.6 {
+            check = t
+            if !isTestRun && t >= nextBridgeCheck {
+                nextBridgeCheck = t+(bridgeStatus == .ready ? 8:2)
+                PadBridge.run(nil) { [weak self] result in
+                    guard let self else {return}
+                    if self.bridgeStatus != result {self.bridgeStatus = result; self.recordStatus()}
+                }
+            }
+            let focused = iPadFocused()
+            if focused != remoteFocus {remoteFocus = focused}
+            let a = AXIsProcessTrusted(), l = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent).rawValue == 0
+            if l {hid.retryOpen()}
+            if access != a {
+                access = a
+                if !a {reset();hid.ready = false;heartbeat = -5}
+            }
+            if listen != l { listen = l }
+            let fresh = t-hid.last < 0.6
+            if live != fresh { live = fresh }
+            if let percent=batteryAlert.warning(hid.battery), !isTestRun {
+                flash("Controller battery  ·  \(percent)% remaining")
+                pulse(.left)
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.17) { [weak self] in self?.pulse(.right) }
+            }
+            let bat = hid.battery.map{"  ·  \($0)%"} ?? ""
+            let s:String
+            if !listen && !access {s = "Setup needed  ·  Both permissions are off"}
+            else if !listen {s = "Setup needed  ·  Allow Input Monitoring"}
+            else if !hid.opened {s = "Input unavailable  ·  Reopen the app"}
+            else if !access {s = "Setup needed  ·  Allow Accessibility"}
+            else if hid.device == nil {s = "Waiting for Steam Controller"}
+            else if !fresh {s = "Connected  ·  Waiting for live input"}
+            else if layer == .ipad {s = wheelPaused ? "iPad  ·  Matched motion":"iPad  ·  Native pointer"}
+            else if layer == .steam {s = sessionLabel+"  ·  Desktop off"}
+            else if let handoff {s = handoff.remote ? "iPad  ·  Universal Control":"Universal Control  ·  Swipe across"}
+            else if !hid.ready {s = "Controller setup in progress"}
+            else if t-hid.lastNative < 0.4 {s = "Native mouse active  ·  Retrying"}
+            else {s = "Steam Controller  ·  " + sessionLabel + bat}
+            if status != s {status = s}
+            let active = permissionsOK && fresh && hid.ready && (handoff != nil || t-hid.lastNative >= 0.4)
+            if controllerMode != active {controllerMode = active}
+            recordStatus()
+        }
+        guard permissionsOK, hid.device != nil else {
+            if handoff != nil || left || right || !heldKeys.isEmpty {reset()}
+            if layer == .ipad {stopNativeSpeed()}
+            return
+        }
+        if clearTarget != nil {
+            if t>=clearDeadline || t-hid.last>0.2 || iPadTarget {cancelShake();blocked=true}
+            return
+        }
+        checkHandoff(t)
+        updateNativeSpeed(t)
+        let conflict = hid.conflicts != previousConflict && t-heartbeat > 0.4
+        if handoff == nil && layer != .steam && layer != .ipad && (t-heartbeat > 2 || conflict || (!hid.ready && t-heartbeat > 0.6)) {
+            previousConflict = hid.conflicts
+            hid.heartbeat(); heartbeat = t
+        }
+        if t-hid.last > 0.055 {
+            if t-hid.last > 0.09 {deleting=nil}
+            if t-hid.last > 0.09 && returnProgress != 0 {cancelPadReturn()}
+            if dwellStart[0] != nil || dwellStart[1] != nil {clearDwell()}
+            motion = SurfaceMotion()
+            if t-hid.last <= 0.2 {return}
+        }
+        if t-hid.last > 0.2 || (!hid.ready && layer != .steam && layer != .ipad) {
+            if stopStart != nil || voiceStart != nil || left || right || !heldKeys.isEmpty || chord != 0 || direction != 0 || caret != 0 {reset()}
+            return
+        }
+        if testing {
+            if !guideFocused() {setTesting(false)}
+            return
+        }
+        if holdCenter(t) {return}
+        if !blocked && chord == 0 && (wheelPaused || handoff != nil) {remoteStick(t)}
+        guard !blocked, chord == 0, layer != .steam, handoff == nil else {return}
+        stopTick(t)
+        if blocked {return}
+        dwellTick(t)
+        repeatDelete(at:t)
+        if direction != 0 && t >= next {
+            let section=layer == .desk && macDpad == .items && (direction==4096 || direction==2048)
+            navigate(direction,section:section)
+            next = t + (section ? 0.25:layer == .desk && macDpad == .items ? max(0.125,0.17/repeatRate):0.105/repeatRate)
+        }
+        if layer == .board && caret != 0 && t >= caretNext {
+            arrow(caret)
+            caretNext = t + (max(abs(pad.rx),abs(pad.ry)) > 0.85 ? 0.058:0.125)/repeatRate
+        }
+        guard layer == .desk || layer == .play else {return}
+        func curve(_ x:Double)->Double {
+            let n = max(0,(abs(x)-dead)/(1-dead))
+            return (x < 0 ? -1 : 1) * n * (0.22+0.78*n)
+        }
+        if layer == .play {
+            move(curve(pad.rx)*speed*21,-curve(pad.ry)*speed*21)
+        } else {
+            let axes = Self.desktopAxes(pad,at:t,lastTouch:lastTouch,lastScroll:lastScroll,dead:dead,speed:speed)
+            let crosses = axes.pointer != .zero && autoCross && !isTestRun && !left && !right &&
+                bridgeStatus == .ready && crossingEdge.reaches(NSEvent.mouseLocation,delta:axes.pointer,frames:NSScreen.screens.map(\.frame))
+            move(axes.pointer.x,axes.pointer.y)
+            if crosses {beginHandoff(at:t,remote:false);return}
+            let amount = 18*scrollSpeed*(reverseScroll ? -1:1)
+            Mac.wheel(axes.scroll.y*amount,horizontal:axes.scroll.x*amount)
+        }
+    }
+    func move(_ x:Double,_ y:Double) {
+        if x != 0 || y != 0 {precisionDown = nil}
+        if x != 0 || y != 0 { clearFocus(); Mac.mouse(left ? .leftMouseDragged : right ? .rightMouseDragged : .mouseMoved,right && !left ? .right : .left,dx:x,dy:y,desktop:layer == .desk) }
+    }
+    @Published var shakeEnabled = !UserDefaults.standard.bool(forKey:"disableShake") {
+        didSet {UserDefaults.standard.set(!shakeEnabled,forKey:"disableShake");cancelShake()}
+    }
+    var shake=ShakeDetector()
+    var clearTarget:ClearTarget?
+    var clearDeadline=0.0
+    func cancelShake() {
+        shake=ShakeDetector()
+        if clearTarget != nil {clearTarget=nil;flash("Cancelled")}
+    }
+    func handleShake(_ raw:Pad) -> Bool {
+        guard !isTestRun, shakeEnabled, !testing, permissionsOK, !blocked,
+              layer == .desk || layer == .board, handoff == nil, !left, !right,
+              !pad.held(0x10000), chord == 0 else {cancelShake();return false}
+        let t=now()
+        if let target=clearTarget {
+            let confirm=raw.held(1) && !pad.held(1)
+            let cancel=raw.held(2 | 256 | 0x10000) || t>=clearDeadline || iPadTarget
+            if confirm || cancel {
+                clearTarget=nil;blocked=true;shake=ShakeDetector()
+                flash(cancel ? "Cancelled" : target.erase() ? "Text cleared" : "Text field changed or unavailable")
+            }
+            pad=raw
+            return true
+        }
+        guard shake.sample(raw.acceleration,at:t), !iPadTarget else {return false}
+        guard let target=ClearTarget.focused() else {flash("Focus an editable Mac text field first");return false}
+        release();clearDwell();direction=0;caret=0
+        clearTarget=target;clearDeadline=t+6
+        pulse(.both);flash("Clear all text?     A   Clear     B   Cancel")
+        pad=raw
+        return true
+    }
+    func input(_ physical:Pad) {
+        let desktop=layer == .desk || layer == .ipad
+        if testing || !access || clearTarget != nil {
+            if chords.active {shortcutOverlay.hide();chords=ControllerChords();chord=0}
+            grips=GripBuffer()
+            processInput(physical)
+            return
+        }
+        let t=shortcutTime()
+        let active=chords.active
+        let event=chords.sample(physical,at:t,game:layer == .steam,
+            recording:capture.isRecording || capture.recordingPending,desktop:desktop)
+        if active || chords.active || event != nil {
+            if !active {
+                grips=GripBuffer();cancelPadReturn();clearDwell();resetLogicalButtons()
+                motion=SurfaceMotion()
+            }
+            chord=chords.active ? 1:0
+            if let event {command(event)}
+            if !chords.active {lastPhysical=physical;blocked=physical.held(0x0ccfffff)}
+            return
+        }
+        if desktop && !blocked && (!isTestRun || testCommand != nil) {
+            let (tap,p)=grips.filter(physical,at:t)
+            if tap != 0 {
+                var down=p
+                down.bits |= tap
+                processInput(down)
+            }
+            processInput(p)
+        } else {grips=GripBuffer();processInput(physical)}
+    }
+    private func processInput(_ physical:Pad) {
+        if page==0 && guideFocused() && !testing {preview.update(physical)}
+        let source = testMotion(physical)
+        if handleShake(source) {return}
+        var raw=source
+        defer {lastPhysical=source}
+        if testing {
+            if raw.held(2 | 256) {setTesting(false);return}
+            if (litButtons | raw.bits) != litButtons {litButtons |= raw.bits}
+            if now()-sampleTime > 0.033 || sample.bits != raw.bits {sample = raw;sampleTime = now()}
+            return
+        }
+        let remote=(layer == .desk || layer == .ipad) && iPadTarget
+        let profile:Profile? = layer == .desk ? (remote ? .ipad:.mac):layer == .ipad ? .ipad:layer == .board ? .board:layer == .play ? .game:nil
+        let neutral = !source.held(0x0ccfffff) && source.lt<4000 && source.rt<4000
+        if profile != lastProfile {
+            if lastProfile != nil && (lastPhysical.held(0x0ccfffff) || lastPhysical.lt>4000 || lastPhysical.rt>4000) && !blocked {
+                waitingForLift = !neutral
+                resetLogicalButtons()
+            }
+            lastProfile=profile; remoteSelection.reset()
+        }
+        if waitingForLift {
+            if neutral {waitingForLift=false}
+            else if !blocked && (lastPhysical.held(0x0ccfffff) || lastPhysical.lt>4000 || lastPhysical.rt>4000) {return}
+            else {waitingForLift=false}
+        }
+        if let profile, !blocked, clearTarget == nil {
+            raw=bindings.translate(source,previous:lastPhysical,mode:profile,swap:swapMenu){[weak self] in self?.dispatchExtra($0,mode:profile)}
+        }
+        if remote && !blocked && !dismissing {
+            if SharedPointer.buttons(raw) != 0 {cards.cancel()}
+            var navigation:PadShortcut?
+            raw=remoteSelection.sample(raw,items:padDpad == .items && !cards.active,modifier:viewMask,time:now()) {navigation=$0}
+            if navigation == .enter {confirmRemoteItem()}
+            else if let navigation {requestPad(navigation)}
+        }
+        if raw.held(65536) {raw.bits &= ~0x2200000}
+        if wheelPaused || layer == .ipad || handoff?.remote == true {scrollInput(raw)}
+        var p = raw
+        if p.held(128) {p.bits |= 1}
+        if p.held(256) {p.bits |= 2}
+        old = pad; pad = p
+        if let hold = deleting, !p.held(hold.mask) {deleting=nil}
+        if p.held(0x200000) {lastTouch = now()}
+        if p.held(0x2000000) {lastScroll = now()}
+        if !p.held(0x200000) && old.held(0x200000) {motion = SurfaceMotion()}
+        func press(_ m:Int)->Bool { p.held(m) && !old.held(m) }
+        if layer != .steam && (press(0x10000) || steamDown != nil || pendingHome) {
+            if remoteSteam(now(),down:p.held(0x10000),pressed:press(0x10000)) {return}
+            if press(0x10000) {pendingHome=true}
+            if !p.held(0x10000) && pendingHome {
+                pendingHome=false
+                if !iPadTarget || layer == .board || layer == .hub {homeButton()}
+            }
+            return
+        }
+        guard access else {return}
+        if blocked {
+            if p.bits & 0x0ccfffff == 0 && p.rt < 5000 && p.lt < 5000 && abs(p.lx)<0.5 && abs(p.ly)<0.5 && abs(p.rx)<0.5 && abs(p.ry)<0.5 {blocked = false}
+            return
+        }
+        guard layer != .steam && (hid.ready || layer == .ipad) else {return}
+        if layer == .desk || layer == .ipad {
+            if press(viewMask), iPadTarget {iPadSelectDown=now();viewDown=nil}
+            if p.held(0x3c00|menuMask|0x10000) || !iPadTarget {iPadSelectDown=nil}
+            if !p.held(viewMask),let start=iPadSelectDown {
+                iPadSelectDown=nil
+                if now()-start < 4 {remoteScreen(held:now()-start >= 0.60)}
+                return
+            }
+            if iPadTarget && p.held(viewMask) {return}
+        }
+        // A center press belongs to the device under the pointer. Do not
+        // start Mac dictation when a drag or a keyboard overlay is active on iPad.
+        if (remote || (layer == .board && iPadTarget)) && press(16) && !p.held(0x80000) {
+            voiceStart=nil
+            if !dismissing {requestPad(.dictation)}
+            return
+        }
+        // Universal Control exposes routing, not the app under the pointer.
+        // A D-pad highlight or a switcher card always takes priority over video.
+        if !remote || dismissing || cards.active || remoteSelection.active ||
+           p.held(0x3c00|0x4040|65536|256) || SharedPointer.buttons(p) != 0 {ipadBDown=nil}
+        if remote && !dismissing {
+            if !p.held(2),let down=ipadBDown {
+                ipadBDown=nil
+                if shortcutTime()-down >= 0.5 {backOnPad()}
+                else {performGesture(.videoDown)}
+                return
+            }
+            if press(8) {
+                padDpad = padDpad == .items ? .pointer:.items
+                flash("D-pad · "+padDpad.rawValue);pulse(.right);return
+            }
+            if press(2) {
+                if !miniPlayer || p.held(256) || cards.active || remoteSelection.active {backOnPad()}
+                else if SharedPointer.buttons(p)==0 {ipadBDown=shortcutTime()}
+                return
+            }
+            if press(131072|262144) {
+                remoteSelection.reset()
+                requestPad(press(131072) ? .forward:.back);return
+            }
+        }
+        if press(0x10) {
+            cancelPadReturn()
+            if p.held(0x80000) {change(layer == .ipad ? .desk : .ipad); return}
+            voiceStart = now()
+        }
+        if !p.held(0x10) && voiceStart != nil {
+            voiceStart = nil; voiceButton(); return
+        }
+        // Reserve LB + ••• for switching modes. Never leak LB to the other
+        // device when the pointer crosses a display during a press.
+        if layer == .desk || layer == .ipad {
+            let lb = 0x80000, rb = 512
+            if press(lb) || press(rb) || (old.held(lb) && !p.held(lb)) {
+                let remote = iPadTarget
+                let allowed = remote || (handoff == nil && !guideFocused())
+                if press(lb) {backTarget = allowed ? remote : nil}
+                if old.held(lb) && !p.held(lb) {
+                    if allowed && backTarget == remote {
+                        if remote && padDpad == .items {remoteSelection.mark();requestPad(.previous)}
+                        else if remote {requestPad(.back)}
+                        else {historyKey(33,.maskCommand)}
+                    }
+                    backTarget = nil
+                }
+                if press(rb) && allowed {
+                    if remote && padDpad == .items {remoteSelection.mark();requestPad(.tab)}
+                    else if remote {requestPad(.forward)}
+                    else {historyKey(30,.maskCommand)}
+                }
+                if remote || handoff != nil {return}
+            }
+        }
+        let startReleased = old.held(menuMask) && !p.held(menuMask)
+        if startReleased && (layer == .ipad || layer == .desk) && iPadTarget {
+            requestPad(.play)
+            return
+        }
+        if (layer == .desk || layer == .ipad || layer == .board) && press(4) && iPadTarget {
+            // In Exposé, X is a deliberate alternative to dragging. Never
+            // send Backspace or automatically retry on the next card.
+            if cards.active {
+                let alternate:CardSwipe = cardSwipe == .scroll || cardSwipe == .reverse ? .flick:.scroll
+                _=dismissCard(at:now(),method:alternate)
+                return
+            }
+            clearDwell()
+            requestPad(.backspace)
+            return
+        }
+        if layer == .ipad {
+            if wheelPaused && texture && strength>0 {feel.slide(p,at:now()){pulse($0,click:false)}}
+            return
+        }
+        if layer != .play && startReleased {
+            if layer == .desk && context == .editor {editorKey(35,.maskAlternate);flash("Play requested")}
+            else if layer == .board {
+                clearDwell()
+                submitKeyboard()
+                pulse(.right)
+            } else if layer == .desk && submitTypedField() {pulse(.right)}
+            else if media() {pulse(.right)}
+            else {flash("Focus a video or music player")}
+
+        }
+        if layer == .desk || layer == .play {
+            if texture && strength > 0 {feel.slide(p,at:now()){pulse($0,click:false)}}
+            if press(0x400000) || press(0x4000000) {
+                pulse(press(0x400000) ? .right:.left)
+            } else if press(1) && layer == .desk {pulse(.right)}
+        }
+        if layer == .desk && !remote && press(8) {
+            if p.held(viewMask),!isTestRun,let front=NSWorkspace.shared.frontmostApplication,
+               Mac.browsers.contains(front.bundleIdentifier?.lowercased() ?? "") {
+                viewDown=nil
+                Mac.key(37,.maskCommand)
+                change(.board)
+                let pid=front.processIdentifier
+                addressBrowser=pid
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.09) { [weak self] in
+                    guard let self,self.layer == .board,self.addressBrowser==pid,!self.iPadTarget else {return}
+                    TextFieldProbe.clearAddress(pid:pid)
+                }
+            } else {change(.board)}
+            return
+        }
+        if layer == .desk && press(2) {typedIn=nil;textClicks.cancel();if stopDictation() {return}}
+        // Firmware supplies movement and mouse buttons during a crossing.
+        if handoff != nil || remote {return}
+        if layer == .play {
+            if context == .pie {
+                if press(menuMask) {stopStart = now()}
+                if !p.held(menuMask) {stopStart = nil}
+            }
+            var wanted = Set<CGKeyCode>()
+            if p.lx < -0.35 { wanted.insert(0) }; if p.lx > 0.35 {wanted.insert(2)}
+            if p.ly > 0.35 {wanted.insert(13)}; if p.ly < -0.35 {wanted.insert(1)}
+            for (mask,key) in [(1,49),(2,rampPlaying ? 59:53),(4,15),(8,14),(0x80000,12),(512,3),(viewMask,rampPlaying ? 9:48),(rampPlaying ? 0:menuMask,53),(32,8),(32768,56),(131072,56),(262144,8),(1024,21),(2048,20),(4096,19),(8192,18)] where p.held(mask) {wanted.insert(CGKeyCode(key))}
+            keys(wanted)
+        } else {
+            var d = p.bits & 0x3c00
+            if layer == .desk && guideFocused() {
+                if press(2) {closeGuide();return}
+                if press(0x80000) || press(512) {
+                    let pages = Self.pages
+                    let index = pages.firstIndex(of:page) ?? 0
+                    page = pages[(index + (press(512) ? 1 : pages.count-1)) % pages.count];return
+                }
+            }
+            if layer == .board || layer == .hub {
+                if press(2) {change(returnLayer);return}
+                if d != 0 {
+                    // Prefer the newly pressed direction when rolling between D-pad buttons.
+                    let added = d & ~old.bits
+                    d = (added == 0 ? d : added)
+                    d = d & -d
+                } else {d = axisDirection(p.lx,p.ly,previous:direction)}
+                if layer == .hub && d == 0 {d = axisDirection(p.rx,p.ry,previous:direction)}
+                if layer == .board {
+                    let c = axisDirection(p.rx,p.ry,previous:caret)
+                    if c != caret {
+                        caret = c;caretNext = now()+0.36
+                        if c != 0 {arrow(c)}
+                    }
+                }
+            }
+            if layer == .board && p.held(4) {
+                d = 0
+                if press(4) {clearDwell();pulse(.right,click:false);startDelete(4)}
+            }
+            if layer == .desk && d != 0 {
+                // Reject a noisy second direction while the first is held.
+                if d & direction != 0 {d=direction} else {d=d & -d}
+            }
+            if d != direction {
+                direction=d
+                next=now()+(layer == .desk && macDpad == .items ? 0.48:0.37)
+                if d != 0 {navigate(d)}
+            }
+            if layer == .board || layer == .hub {
+                if layer == .board {
+                    if keyboardPads(p,old) {siteIndex=nil;return}
+                    if usingPads {siteIndex=nil}
+                    if let siteIndex,press(1) {openSite(siteIndex);return}
+                    if press(32768 | 32) {
+                        caps.toggle()
+                        shift = false
+                        clearDwell()
+                        pulse(press(32768) ? .left:.right)
+                    }
+                    if press(131072) {Mac.key(8,.maskCommand)}
+                    if press(262144) {Mac.key(9,.maskCommand)}
+                }
+                if layer == .hub && p.held(0x200000) && (!old.held(0x200000) || abs(p.px-old.px)+abs(p.py-old.py)>0.004) {
+                    row = max(0,min(4,Int((1-p.py)*2.5)))
+                    col = column(row,(p.px+1)*0.5)
+                }
+                if press(1) || (layer == .hub && (press(0x400000) || press(32) || press(32768))) {clearDwell();select(grid[row][col],heldBy:1);return}
+                if layer == .board {
+                    if press(8) {pulse(.right);Mac.key(49)}
+                    if press(0x80000) {shift.toggle()}
+                    if press(512) {clearDwell();symbols.toggle()}
+                    if press(viewMask) {Mac.key(48)}
+                    if p.rt>9000 && old.rt<=9000 {Mac.key(124)}
+                    if p.lt>9000 && old.lt<=9000 {Mac.key(123)}
+                }
+                return
+            }
+            if press(2) {
+                let menu=focusNav.menuSelected
+                clearFocus()
+                if menu {Mac.key(53);return}
+                let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+                if ["com.apple.Safari","com.google.Chrome","org.mozilla.firefox","com.apple.finder","com.microsoft.edgemac"].contains(app) {
+                    Mac.key(33,.maskCommand)
+                } else { Mac.key(53) }
+            }
+            if !p.held(1) {suppressA=false}
+            if keyboardSelection && press(1) {
+                suppressA=true
+                if isTestRun || macDpad == .arrows || !focusNav.activate() {enterKey()}
+            }
+            if press(4) {startDelete(4)}
+            if press(32) {precisionDown = now()}
+            if press(viewMask) {viewDown = now()}
+            if press(131072) {clearFocus();historyKey(30,.maskCommand)}
+            if press(262144) {clearFocus();historyKey(33,.maskCommand)}
+            if !p.held(viewMask), let start = viewDown {
+                viewDown = nil
+                if fullScreen(now()-start >= 0.6) {pulse(.left)}
+                else {flash("Focus the video or hold Select for window fullscreen")}
+            }
+        }
+        if gestures && layer == .desk {
+            let action=padGesture.sample(p,at:now())
+            if padGesture.capturesMotion && !left && !right {
+                motion=SurfaceMotion()
+                if let action {
+                    clearFocus()
+                    switch action {
+                    case .zoomIn:editorKey(24,.maskCommand)
+                    case .zoomOut:editorKey(27,.maskCommand)
+                    case .missionControl:mission()
+                    }
+                    pulse(.both)
+                }
+                return
+            }
+        }
+        let step = motion.delta(p,at:now(),speed:padSpeed)
+        if !press(0x400000) && step != .zero {
+            padSteps += 1
+            let cross = layer == .desk && autoCross && !isTestRun && !left && !right &&
+                !p.held(0x0cc00000 | 32 | 32768 | 1) && p.rt < 4000 && p.lt < 4000 &&
+                crossingEdge.reaches(NSEvent.mouseLocation,delta:step,frames:NSScreen.screens.map(\.frame))
+            move(step.x,step.y)
+            if cross {beginHandoff(at:now(),remote:false)}
+        }
+        if p.held(0x2000000) && old.held(0x2000000) { Mac.wheel((p.scroll-old.scroll)*550*scrollSpeed*(reverseScroll ? -1:1)) }
+        let l = p.held(layer == .desk && !keyboardSelection && !suppressA ? 0x400001 : 0x400000) || p.rt > (left ? 4000 : 8500) || (layer == .desk && p.held(32768))
+        let r = p.held(0x4000000) || p.lt > (right ? 4000 : 8500)
+        if l || r || left || right {precisionDown = nil}
+        if !p.held(32), let start = precisionDown {
+            precisionDown = nil
+            if now()-start < 0.3 && layer == .desk {
+                clearFocus()
+                setLeft(true)
+                pulse(.right)
+            }
+        }
+        if layer == .desk && (l || r || press(32768)) {clearFocus();if press(32768){pulse(.left)}}
+        setLeft(l)
+        if right != r {right = r; Mac.mouse(r ? .rightMouseDown : .rightMouseUp,.right,clicks:1)}
+    }
+    func setLeft(_ l:Bool) {
+        if left != l {
+            left = l
+            if l {
+                let point = NSEvent.mouseLocation
+                count = now()-lastClick < NSEvent.doubleClickInterval && hypot(point.x-lastPoint.x,point.y-lastPoint.y)<6 ? count+1 : 1
+                lastClick = now(); lastPoint = point
+            }
+            mouseButton(l,count)
+            if !l && layer == .desk && !isTestRun,
+               let point=CGEvent(source:nil)?.location,
+               hypot(lastPoint.x-NSEvent.mouseLocation.x,lastPoint.y-NSEvent.mouseLocation.y)<7 {
+                if macDpad == .items {focusNav.pointerClicked(at:point,clicks:count)}
+                if auto {textClicks.clicked(at:point,source:.controller)}
+            }
+        }
+    }
+    func column(_ i:Int,_ fraction:Double)->Int {
+        let w = widths(i)
+        var left = fraction*w.reduce(0,+)
+        for j in w.indices {left -= w[j];if left <= 0 {return j}}
+        return w.count-1
+    }
+    func navigate(_ d:Int,section:Bool=false) {
+        deleting = nil
+        if layer == .desk {
+            keyboardSelection = true
+            if !isTestRun && macDpad == .items {
+                focusNav.move(d,section:section,whileActive:{[weak self] in
+                    guard let self else {return false}
+                    return self.layer == .desk && self.handoff == nil && self.keyboardSelection && !self.iPadTarget && self.permissionsOK
+                },fallback:{[weak self] in self?.arrow(d)})
+            } else {arrow(d)}
+            return
+        }
+        if texture {pulse(.left,click:false)}
+        if layer == .board && usingPads {usingPads = false;clearDwell()}
+        if layer == .board,addressBrowser != nil {
+            if let index=siteIndex {
+                let count=Self.sites.count
+                if d==2048 || d==4096 {siteIndex=(index+count+(d==2048 ? 1:-1))%count}
+                else if d==1024 {siteIndex=nil;row=0;col=(index*10+5)/count}
+                return
+            }
+            if row==0 && d==8192 {siteIndex=min(Self.sites.count-1,col*Self.sites.count/10);return}
+        }
+        let g = grid, n = g[row].count
+        if d==2048 || d==4096 {col = (col+n+(d==2048 ? 1 : -1))%n}
+        else if d==1024 || d==8192 {
+            let i = (row+g.count+(d==1024 ? 1 : -1))%g.count
+            let w = widths(row)
+            col = column(i,(w.prefix(col).reduce(0,+)+w[col]*0.5)/w.reduce(0,+)); row = i
+        }
+    }
+    func select(_ s:String,side:Feedback.Side = .both,heldBy:Int = 0) {
+        deleting = nil
+        pulse(side)
+        if layer == .hub {launch(s);return}
+        feedback = s
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.11) { [weak self] in if self?.feedback == s { self?.feedback = "" } }
+        switch s {
+        case "ABC","#+=": clearDwell();symbols.toggle()
+        case "⇧","⇧ ON": shift.toggle()
+        case "Space": Mac.key(49)
+        case "⌫": startDelete(heldBy)
+        case "Return": submitKeyboard()
+        case "Done": change(returnLayer)
+        default: didType();typeText(s); shift = false
+        }
+    }
+    func launch(_ s:String) {
+        switch s {
+        case "Keyboard": change(.board);return
+        case "WASD": change(.play);return
+        case "iPad": change(.ipad);return
+        case "Game": change(.steam);return
+        default: change(.desk)
+        }
+        let ws = NSWorkspace.shared
+        switch s {
+        case "YouTube": ws.open(URL(string:"https://www.youtube.com")!)
+        case "Music": ws.open(URL(fileURLWithPath:"/System/Applications/Music.app"))
+        case "Steam","ChatGPT","OpenCode": ws.open(URL(fileURLWithPath:"/Applications/"+s+".app"))
+        case "Terminal": ws.open(URL(fileURLWithPath:"/System/Applications/Utilities/Terminal.app"))
+        case "Finder": ws.open(FileManager.default.homeDirectoryForCurrentUser)
+        case "Play / Pause": if !media() {flash("Focus a video or music player")}
+        case "Full screen": Mac.key(3,[.maskControl,.maskCommand])
+        case "Search": Mac.key(49,.maskCommand); DispatchQueue.main.asyncAfter(deadline:.now()+0.35){if self.layer == .desk { self.change(.board) }}
+        default:
+            if let code = ["Copy":8,"Paste":9,"Undo":6,"Save":1,"Next app":48,"New tab":17,"Close tab":13][s] {Mac.key(CGKeyCode(code),.maskCommand)}
+        }
+    }
+}
