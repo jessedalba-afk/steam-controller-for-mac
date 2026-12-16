@@ -109,7 +109,8 @@ Choose **Reopen app** after changing permissions. If a switch is missing, use **
 | Goal | Shortcut |
 | --- | --- |
 | Mute or unmute the Mac | Hold Steam and tap ••• |
-| Adjust Mac volume | Hold Steam and slide vertically on a pad. On iPad, start sliding within half a second to avoid opening the App Switcher. |
+| Adjust Mac volume | With the pointer on Mac, hold Steam and slide up or down on the right pad. Steam + left pad adjusts Mac volume from either screen. |
+| Adjust iPad volume (0.0.2) | With the pointer on iPad, hold Steam and slide up or down on the right pad to toggle Control Center. Release Steam, aim at the speaker slider with the right stick, then hold RT and move the stick up or down. |
 | Take a Mac screenshot | Press Start and Select together, then release promptly. |
 | Record the Mac screen | Hold Start + Select together for 0.8 seconds, then release. Press the pair again to stop. Recordings are silent. |
 | Toggle manual Game mode | Hold Start + Select + B together for one second. Press all three together to avoid a capture. |
@@ -190,6 +191,8 @@ The helper checks the app’s signature. After a rebuild, with the same paths se
 
 ### Practice on the Dock and in Files
 
+On iPad, turn on **Settings → Accessibility → Keyboards & Typing → Full Keyboard Access**. In the Mac app, choose **iPad → D-pad → Clickable items**. Look for the focus outline when you press a direction. In 0.0.2, with the pointer on iPad, hold **Select** and tap **Y** to switch A between **Space** for ordinary controls and **Files (⌘O)** for folders.
+
 - **Select an app.** In **Clickable items**, hold **Right** to focus a section. Tap the D-pad one step at a time. **A / R4** sends Space by default. Inside a folder, look for the first highlighted app and press A again. **B / R5** goes back one step where the app supports history. After you move the pointer, A clicks at the pointer.
 - **Open a folder.** In the Mac app, choose **iPad → A / R4 selects with → Files (⌘O)**. In Files, highlight a folder with the D-pad and press A. Check the location at the top of the window. If it stays put, try **Files (⌘↓)**. Return can rename the folder. Universal Control does not identify the active iPad app, so switch back to Space for general navigation.
 - **Switch panes.** Open Files. From the file grid, press **LB** for the previous section, usually the sidebar. Use Up or Down, then A to select a location. Press **RB** to return to the grid. Holding Left or Right also moves between sections. iPadOS determines focus order.
@@ -199,6 +202,8 @@ The helper checks the app’s signature. After a rebuild, with the same paths se
 - **Swipe between pages.** Use the left stick or left pad. Lift or recenter before changing direction. On the first Home page, press **Select + Left** to help keep Widgets closed. Press **Select + Right** to restore unrestricted scrolling inside an app.
 
 ### Dictate, watch and close
+
+**Choose a YouTube video.** Set **A / R4 selects with** to **Space**. Press **RB** until the recommendations have the focus outline. Use the D-pad to highlight a video and press **A** to open it. The list scrolls as you move through it. Use **LB** to return to the previous section.
 
 Enable [iPad Dictation](https://support.apple.com/guide/ipad/ipad55d35a41/ipados) in **Settings → General → Keyboard**. Click the iPad text field, leave the pointer there and tap **•••** for Globe-D. Speak toward the iPad. Use its keyboard button to end dictation if needed.
 
@@ -211,9 +216,10 @@ For video, click the player and tap **Start** to send Space. Some players ignore
 | Action | Best use |
 | --- | --- |
 | Video swipe | Default. Alternate up and down over the player. If you used touch to enter fullscreen, aim again and tap once more to reverse the gesture. |
+| Video with Dock (0.0.2) | Aim inside the video, away from the window title bar. Tap Select to expand or collapse the player while keeping the Dock setting unchanged. Hold Select to swipe down. |
 | Player key | Send F to a compatible player such as [YouTube in a desktop browser](https://support.google.com/youtube/answer/7631406). Leave text fields first. |
 | Double-click | Players that toggle fullscreen on a double-click |
-| App window | Toggle the entire window with Globe-F. Hold Select for 0.6 seconds for this action when using a video option. |
+| App window | Toggle the entire window with Globe-F. In Video swipe, Player key or Double-click mode, hold Select for 0.6 seconds for this action. |
 
 **Tap Steam** to close the active window or tab. Save changes first. Choose **Home** in iPad settings if you prefer to leave the window open.
 

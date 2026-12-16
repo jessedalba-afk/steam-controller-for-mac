@@ -89,7 +89,7 @@ static void handle(int fd,service::client& device) {
     switch (command) {
         case 'B': case 'F': case 'H': case 'C': case 'P': case 'V': case 'G':
         case 'X': case 'W': case 'U': case 'l': case 'r': case 'u': case 'd':
-        case 't': case 's': case 'e': case 'n': case 'D': case 'O': case 'J':break;
+        case 't': case 's': case 'e': case 'n': case 'D': case 'O': case 'J': case 'K':break;
         default:return;
     }
     release(device);
@@ -106,7 +106,7 @@ static void handle(int fd,service::client& device) {
         device.async_post_report(report::pointing_input{});
     } else if (mode!='K') return;
     if (!exchange(fd,'K','Y') || !keyboard) return;
-    if (command=='H' || command=='U' || command=='G' || command=='D') {
+    if (command=='H' || command=='U' || command=='G' || command=='K' || command=='D') {
         report::apple_vendor_top_case_input globe;
         globe.keys.insert(type_safe::get(pqrs::hid::usage::apple_vendor_top_case::keyboard_fn));
         device.async_post_report(globe);
@@ -121,6 +121,7 @@ static void handle(int fd,service::client& device) {
                                : command=='u' ? keyboard_up_arrow
                                : (command=='d' || command=='J') ? keyboard_down_arrow
                                : command=='O' ? keyboard_o
+                               : command=='K' ? keyboard_c
                                : command=='D' ? keyboard_d
                                : command=='e' ? keyboard_escape
                                : command=='n' ? keyboard_return_or_enter
@@ -135,7 +136,7 @@ static void handle(int fd,service::client& device) {
     device.async_post_report(key);
     std::this_thread::sleep_for(30ms);
     device.async_post_report(report::keyboard_input{});
-    if (command=='H' || command=='U' || command=='G' || command=='D') {
+    if (command=='H' || command=='U' || command=='G' || command=='K' || command=='D') {
         std::this_thread::sleep_for(16ms);
         device.async_post_report(report::apple_vendor_top_case_input{});
     }

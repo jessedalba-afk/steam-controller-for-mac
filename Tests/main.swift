@@ -1315,3 +1315,105 @@ do {
     precondition(enters==1 && o.layer == .desk && o.addressBrowser==nil)
     print("PASS   Address keyboard site choices, browser suggestions, Start and dismissal")
 }
+
+do {
+    var feed=FeedScroll()
+    precondition(feed.sample(sample(1024),at:0) == .wait)
+    precondition(feed.sample(Pad(),at:0.07) == .step(1024))
+    precondition(feed.sample(Pad(),at:0.08) == .pass)
+    for direction in [8192,1024] {
+        var packets=[UInt8]()
+        for frame in 0..<90 {
+            let action=feed.sample(sample(direction),at:Double(frame)/100)
+            if case .scroll(let byte)=action {packets.append(byte)}
+            else {precondition(action == .wait)}
+        }
+        precondition(packets.count>=13 && packets.count<=18)
+        precondition(packets.allSatisfy{$0 == (direction==1024 ? 0x82:0x8A)})
+        precondition(feed.sample(Pad(),at:0.91) == .pass)
+    }
+    precondition(feed.sample(sample(8192),at:1.0) == .wait)
+    precondition(feed.sample(sample(8192|16384),at:1.04) == .pass)
+    precondition(feed.sample(Pad(),at:1.07) == .pass)
+    precondition(feed.sample(sample(1024),at:1.1) == .wait)
+    precondition(feed.sample(Pad(),at:1.4) == .pass)
+    print("PASS   Pointer taps step once, holds scroll without drifting and modifiers cancel pending movement")
+}
+
+do {
+    for gesture:PointerGesture in [.videoUp,.videoDown] {
+        var reports=[PointerReport]()
+        precondition(gesture.perform(windowed:true,remote:{true},post:{reports.append($0);return true},delay:{_ in}))
+        let lift=reports.firstIndex(where:{$0.isRelease})!
+        precondition(reports[..<lift].allSatisfy{$0.buttons==1})
+        precondition(reports[lift...].allSatisfy{$0.buttons==0})
+        precondition(reports.reduce(0){$0+$1.y}==0)
+        precondition(reports[..<lift].reduce(0){$0+$1.y} == (gesture == .videoUp ? -114:114))
+        reports=[]
+        precondition(!gesture.perform(windowed:true,remote:{reports.count<4},post:{reports.append($0);return true},delay:{_ in}))
+        precondition(reports.last?.isRelease == true)
+    }
+    let o=model(.ipad)
+    o.padFullscreen = .docked
+    var gestures=[PointerGesture]()
+    o.testGesture={gestures.append($0);return true}
+    o.padDpad = .pointer
+    tap(o,o.viewMask|8)
+    precondition(o.padDpad == .items && o.padConfirmation == .files)
+    tap(o,o.viewMask|8)
+    precondition(o.padConfirmation == .space && gestures.isEmpty)
+    tap(o,o.viewMask);tap(o,o.viewMask)
+    o.input(sample(o.viewMask));o.iPadSelectDown=now()-0.8;o.input(Pad())
+    precondition(gestures==[.videoUp,.videoDown,.videoDown])
+    print("PASS   Dock-friendly player releases before recentering, cancels safely and never toggles the window")
+}
+
+do {
+    for swapped in [false,true] {
+        let o=model(.ipad)
+        o.padFullscreen = .docked
+        o.swapMenu=swapped
+        var keys=[PadShortcut]()
+        o.sendToPad={keys.append($0);return true}
+        o.testGesture={_ in preconditionFailure("Control Center fired a swipe")}
+        o.input(sample(o.viewMask))
+        for _ in 0..<10 {o.input(sample(o.viewMask|16))}
+        o.input(sample(o.viewMask))
+        o.input(Pad())
+        precondition(keys == [.controlCenter] && o.voiceStart==nil && o.iPadSelectDown==nil)
+    }
+    print("PASS   Select and center open iPad Control Center once without triggering dictation or fullscreen")
+}
+
+do {
+    let o=model(.ipad)
+    var keys=[PadShortcut](), actions=[ControllerCommand]()
+    o.sendToPad={keys.append($0);return true}
+    o.testCommand={actions.append($0)}
+    for direction in [1.0,-1.0] {
+        var right=sample(65536|0x200000)
+        o.input(sample(65536));o.input(right)
+        for y in [0.21,0.4,0.62,0.31,0.02] {right.py=y*direction;o.input(right)}
+        o.input(sample(65536));o.input(Pad())
+    }
+    precondition(keys==[.controlCenter,.controlCenter] && actions.isEmpty)
+    var left=sample(65536|0x2000000)
+    o.input(left);left.scroll=0.22;o.input(left);o.input(Pad())
+    precondition(actions==[.volume(2)])
+    print("PASS   iPad right-pad volume toggles exactly once per Steam hold, left pad retains Mac volume")
+}
+do {
+    func wheel(_ speed:Double,_ reverse:Bool,_ horizontal:Bool=false)->Int {
+        var swipe=PageSwipe(),p=Pad(),total=0
+        if horizontal {p.lx=0.7} else {p.ly=0.7}
+        for i in 1...30 {
+            swipe.sample(p,at:Double(i)*0.012,verticalSpeed:speed,reverse:reverse)
+            if let packet=swipe.take() {total += (packet&8==0 ? 1:-1)*Int(packet&7)}
+        }
+        return total
+    }
+    precondition(wheel(1,false) == -wheel(1,true))
+    precondition(abs(wheel(0.5,false))<abs(wheel(1,false)))
+    precondition(wheel(0.5,false,true) == wheel(2,true,true))
+    print("PASS   Shared vertical speed and reverse settings preserve horizontal iPad page swipes")
+}

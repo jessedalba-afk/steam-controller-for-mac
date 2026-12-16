@@ -22,7 +22,7 @@ struct ControlRoute: Equatable {
 }
 
 enum PadShortcut:UInt8 {
-    case openItem=79, openDown=74
+    case openItem=79, openDown=74, controlCenter=75
     case left=108, right=114, up=117, down=100, tab=116, previous=115, escape=101, enter=110, dictation=68
     case videoFull = 86, windowFull = 71, backspace = 88, close = 87, switcher = 85, home = 72, alternate = 67, play = 80, back = 66, forward = 70}
 enum PadResult:Equatable {
@@ -172,7 +172,7 @@ enum CardSwipe:String,CaseIterable {
 }
 enum PointerGesture {
     case card,videoUp,videoDown,doubleClick,singleClick
-    func perform(method:CardSwipe = .flick,remote:()->Bool,post:(PointerReport)->Bool,delay:(Double)->Void,
+    func perform(method:CardSwipe = .flick,windowed:Bool=false,remote:()->Bool,post:(PointerReport)->Bool,delay:(Double)->Void,
                  wheel:(UInt8)->Bool = {_ in false}) -> Bool {
         guard remote() else {return false}
         if self == .card && (method == .scroll || method == .reverse) {
@@ -209,9 +209,22 @@ enum PointerGesture {
         case .videoUp,.videoDown:
             let sign = self == .videoDown ? 1 : -1
             delay(0.055)
-            for amount in [2,4,7,11,15,20,25,30,36,42,49,55] {
+            // A short flick leaves room above the player. Release before
+            // returning so the next gesture starts away from the title bar.
+            let path=windowed ? [2,4,7,11,15,20,25,30]:[2,4,7,11,15,20,25,30,36,42,49,55]
+            for amount in path {
                 guard remote(),post(PointerReport(y:amount*sign,buttons:1)) else {return false}
                 delay(0.011)
+            }
+            if windowed {
+                released=post(PointerReport())
+                guard released else {return false}
+                delay(0.06)
+                for amount in path {
+                    guard remote(),post(PointerReport(y: -sign*amount)) else {return false}
+                    delay(0.011)
+                }
+                return remote()
             }
         }
         released=post(PointerReport())
@@ -219,14 +232,14 @@ enum PointerGesture {
     }
 }
 extension PadBridge {
-    static func gesture(_ kind:PointerGesture,method:CardSwipe = .flick,complete:@escaping (Bool)->Void) {
+    static func gesture(_ kind:PointerGesture,method:CardSwipe = .flick,windowed:Bool=false,complete:@escaping (Bool)->Void) {
         let begin=now()
         queue.async {
             guard now()-begin < 0.18 else {
                 DispatchQueue.main.async {complete(false)}
                 return
             }
-            let sent=kind.perform(method:method,remote:{
+            let sent=kind.perform(method:method,windowed:windowed,remote:{
                 ControlRoute.live?.pointer == true && now()-begin < 0.7
             },post:{transact(nil,created:begin,pointer:$0) == .sent},
             delay:{Thread.sleep(forTimeInterval:$0)},

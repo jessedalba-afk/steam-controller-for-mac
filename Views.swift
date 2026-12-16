@@ -1060,6 +1060,14 @@ struct Guide:View {
                                 }
                             }.buttonStyle(GuideButton())
                             HStack {
+                                if !o.cards.active {
+                                    Button("Scroll up"){o.tryScroll(down:false)}
+                                    Button("Scroll down"){o.tryScroll(down:true)}
+                                    Button("Tap Select"){o.tryPlayer()}
+                                    Button("Control Center"){if o.canTryRemote {o.requestPad(.controlCenter)}}
+                                }
+                            }.buttonStyle(GuideButton())
+                            HStack {
                                 Button("Home"){if o.canTryRemote {o.requestPad(.home)}}
                                 Button("Play or pause"){if o.canTryRemote {o.requestPad(.play)}}
                                 if o.padDpad == .items && !o.cards.active {
@@ -1082,7 +1090,7 @@ struct Guide:View {
                 }
                 if o.padDpad == .pointer {
                     GuideSpeed(title:"Tap distance",value:$o.padTapDistance,range:PadHover.tapRange,step:4,format:"%.0f")
-                    GuideNote("On the Dock, tune one tap to the gap between icons. Hold to glide. A or R4 clicks. Y switches modes.")
+                    GuideNote("Tap to aim at a thumbnail. A or R4 clicks. Hold Up or Down to scroll, or Left or Right to glide. Y switches modes.")
                 } else {
                     GuideNote("Tap the D-pad to move. LB and RB switch sections. A opens the highlighted item. B goes back one step. Y switches to Pointer.")
                     HStack {
@@ -1092,7 +1100,7 @@ struct Guide:View {
                             ForEach(PadConfirmation.allCases,id:\.self) {Text($0.rawValue).tag($0)}
                         }.labelsHidden().frame(width:196)
                     }
-                    GuideNote(o.padConfirmation.focusNext ? "Sends Tab after every selection to focus the next group. Use a single key if this skips an item." : "Choose Files to open folders. Use Space for buttons with Full Keyboard Access. This setting applies across iPad apps.")
+                    GuideNote(o.padConfirmation.focusNext ? "Sends Tab after every selection to focus the next group. Use a single key if this skips an item." : "Hold Select and tap Y to switch A between Space for buttons and ⌘O for Files. This setting applies across iPad apps.")
                 }
                 Divider()
                 HStack {
@@ -1103,6 +1111,7 @@ struct Guide:View {
                     }.labelsHidden().frame(width:196)
                 }
                 GuideNote(selectHint)
+                GuideNote("iPad volume · Hold Steam and slide on the right pad to toggle Control Center. Drag the volume slider with RT and the right stick. The left pad adjusts Mac volume.")
                 Divider()
                 GuideToggle("B lowers the YouTube player",isOn:$o.miniPlayer)
                 GuideNote("Point at the video and tap B to swipe it down. This gesture works across iPad apps. With a D-pad highlight, B goes back. Hold B or use R5 for Back anytime.")
@@ -1158,6 +1167,7 @@ struct Guide:View {
         switch o.padFullscreen {
         case .window:return "Tap to toggle the app window. Hold to send F to the player."
         case .player:return "Tap to send F to a supported video player. Hold for the app window."
+        case .docked:return "Aim inside the video, away from the title bar. Tap Select to expand or collapse the player. Hold to swipe down. This leaves the window size and Dock setting alone."
         case .swipe:return "Point at a YouTube video in landscape. Tap Select to expand or exit. Hold for the app window."
         case .doubleClick:return "Point at a player that supports double-click. Hold for the app window."
         }
@@ -1187,6 +1197,7 @@ struct Guide:View {
                 GuideSpeed(title:"Right stick",value:$o.speed,format:"%.2f×")
                 GuideSpeed(title:"Scrolling",value:$o.scrollSpeed,format:"%.2f×")
                 GuideToggle("Reverse scrolling",isOn:$o.reverseScroll)
+                GuideNote("Vertical scrolling settings apply to both Mac and iPad. Home Screen swipes are separate.")
                 GuideToggle("Two-trackpad gestures",isOn:$o.gestures)
                 if o.gestures {GuideNote("On Mac, touch both pads together. Spread or pinch to zoom in supported apps. Swipe both thumbs up for Mission Control.")}
                 outlineSetting

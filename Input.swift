@@ -445,7 +445,8 @@ struct PageSwipe {
         return p.held(0x2000000) || max(abs(p.lx),abs(p.ly)) > 0.21
     }
 
-    mutating func sample(_ p:Pad,at time:Double) {
+    mutating func sample(_ p:Pad,at time:Double,verticalSpeed:Double=1,reverse:Bool=false) {
+        let verticalGain = (reverse ? -1.0:1.0)*max(0.3,min(2.5,verticalSpeed))
         let analog = !p.held(0x2000000)
         if time-last > 0.075 || analog != stick {self = PageSwipe()}
         last = time
@@ -456,7 +457,7 @@ struct PageSwipe {
             axis = choice
             let value = choice == .pages ? p.lx:p.ly
             let n = max(0,(abs(value)-0.21)/0.79)
-            add((value < 0 ? -1:1)*n*n*(choice == .pages ? 2.4:1.25))
+            add((value < 0 ? -1:1)*n*n*(choice == .pages ? 2.4:1.25*verticalGain))
             return
         }
         let point = CGPoint(x:p.leftX,y:p.scroll)
@@ -485,7 +486,7 @@ struct PageSwipe {
         // Keep fractional travel, including very slow thumb movements.
         // Bound catch-up to a couple of frames on a fast stroke.
         let cap:Double = axis == .pages ? 8:3
-        pending=max(-cap,min(cap,pending+delta*(axis == .pages ? 25:10)))
+        pending=max(-cap,min(cap,pending+delta*(axis == .pages ? 25:10*verticalGain)))
     }
     private mutating func add(_ value:Double) {
         if abs(value)>0.45 && pending*value < 0 {pending=0}
@@ -566,6 +567,41 @@ struct SharedPointer {
 }
 
 // Discrete nudges for targeting small icons, then a smooth ramp on hold.
+// While aiming, wait for lift to distinguish a vertical step from a scroll.
+// A held direction never walks the pointer into an adjacent row or the Dock.
+struct FeedScroll {
+    enum Change:Equatable {case step(Int),scroll(UInt8),wait,pass}
+    private var direction=0
+    private var began=0.0, due=0.0, last=0.0
+    private var scrolling=false
+    static func wheel(down:Bool,ticks:UInt8=2)->UInt8 {
+        // Match the iPad's natural scrolling direction. Down reveals later items.
+        (down ? 0x80:0x88) | min(6,max(1,ticks))
+    }
+    mutating func sample(_ pad:Pad,at time:Double)->Change {
+        let vertical=pad.bits & (8192|1024)
+        guard pad.bits & 0x0eefffff == vertical,
+              max(abs(pad.rx),abs(pad.ry),abs(pad.lx),abs(pad.ly))<0.2,
+              pad.rt<3500,pad.lt<3500,vertical != 9216 else {
+            self=FeedScroll()
+            return .pass
+        }
+        if time-last>0.11 {self=FeedScroll()}
+        last=time
+        guard vertical != 0 else {
+            defer {self=FeedScroll()}
+            return direction != 0 && !scrolling ? .step(direction):.pass
+        }
+        if vertical != direction {
+            direction=vertical;began=time;due=time+0.34;scrolling=false
+        }
+        guard time>=due else {return .wait}
+        scrolling=true
+        due=time+(time-began>1.0 ? 0.022:0.032)
+        return .scroll(Self.wheel(down:direction==1024))
+    }
+}
+
 struct PadHover {
     // A tap is one bounded step. Holding adds smooth motion, independent
     // of tap distance, so larger steps don't speed up sustained travel.

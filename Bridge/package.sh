@@ -45,7 +45,7 @@ $extra
 EOF
     plutil -lint "$plist"
 done
-pkgbuild --root "$work/root" --ownership recommended --scripts scripts --identifier local.dalba.steamcontroller.bridge --version 3.5 "$work/bridge.pkg"
+pkgbuild --root "$work/root" --ownership recommended --scripts scripts --identifier local.dalba.steamcontroller.bridge --version 3.7 "$work/bridge.pkg"
 if [[ "${4:-full}" == "helper-only" ]]; then
     pkgutil --pkg-info org.pqrs.Karabiner-DriverKit-VirtualHIDDevice | grep -F 'version: 9.0.0'
     productbuild --package "$work/bridge.pkg" "$out/Steam Controller Helper 3.pkg"

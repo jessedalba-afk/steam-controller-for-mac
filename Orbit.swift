@@ -64,6 +64,9 @@ final class Orbit: ObservableObject {
     private var pendingHome=false
     var testCommand:((ControllerCommand)->Void)?
     var shortcutTime:()->Double=now
+    // Pin the output at the first intentional slide. A crossing or a
+    // direction change mid-gesture must not toggle the other device.
+    private var volumeOnPad:Bool?
     private func command(_ action:ControllerCommand) {
         if isTestRun {testCommand?(action);return}
         switch action {
@@ -115,7 +118,7 @@ final class Orbit: ObservableObject {
         didSet {if !isTestRun {UserDefaults.standard.set(macDpad.rawValue,forKey:"macDpad")};clearFocus()}
     }
     @Published var padDpad=IPadDpad(rawValue:UserDefaults.standard.string(forKey:"padDpad") ?? "") ?? .items {
-        didSet {if !isTestRun {UserDefaults.standard.set(padDpad.rawValue,forKey:"padDpad")};remoteSelection.reset()}
+        didSet {if !isTestRun {UserDefaults.standard.set(padDpad.rawValue,forKey:"padDpad")};remoteSelection.reset();feedScroll=FeedScroll();hover=PadHover()}
     }
     @Published var padTapDistance=(UserDefaults.standard.object(forKey:"iPadTapDistance") as? Double) ?? PadHover.defaultTap {
         didSet {if !isTestRun {UserDefaults.standard.set(padTapDistance,forKey:"iPadTapDistance")}}
@@ -138,11 +141,12 @@ final class Orbit: ObservableObject {
         keyboardSelection=false
     }
     func remoteScreen(held:Bool) {
-        if held {requestPad(padFullscreen == .window ? .videoFull:.windowFull);return}
+        if held && padFullscreen != .docked {requestPad(padFullscreen == .window ? .videoFull:.windowFull);return}
         switch padFullscreen {
         case .window:requestPad(.windowFull)
         case .player:requestPad(.videoFull)
         case .swipe:performGesture(nextVideoSwipe)
+        case .docked:performGesture(held ? .videoDown:nextVideoSwipe)
         case .doubleClick:performGesture(.doubleClick)
         }
     }
@@ -202,6 +206,7 @@ final class Orbit: ObservableObject {
     private var lastWheelSnapshot = 0.0
     private var matchedPointer = SharedPointer()
     private var hover = PadHover()
+    private var feedScroll = FeedScroll()
     private var lastRemotePad = SurfaceMotion()
     private var stickCross = SharedPointer()
     private var guardingPages:Bool {
@@ -210,7 +215,7 @@ final class Orbit: ObservableObject {
     }
     private func resetSwipe() {
         pageSwipe = PageSwipe(); homePages.lift()
-        matchedPointer = SharedPointer();hover=PadHover()
+        matchedPointer = SharedPointer();hover=PadHover();feedScroll=FeedScroll()
         lastRemotePad = SurfaceMotion()
         if wheelPaused {
             PadBridge.pointer(PointerReport())
@@ -239,7 +244,7 @@ final class Orbit: ObservableObject {
             wheelPaused = true
             wheelRefresh = t+1.5
         }
-        if PageSwipe.eligible(p) {pageSwipe.sample(p,at:t)}
+        if PageSwipe.eligible(p) {pageSwipe.sample(p,at:t,verticalSpeed:scrollSpeed,reverse:reverseScroll)}
         else {pageSwipe = PageSwipe();homePages.lift()}
         if SharedPointer.buttons(p) != 0 {homePages.inApp()}
         if p.held(viewMask) && p.held(4096|2048) && !pad.held(4096|2048) {
@@ -248,7 +253,18 @@ final class Orbit: ObservableObject {
             pulse(.left)
         }
         let delta = lastRemotePad.delta(p,at:t,speed:padSpeed)
-        let step=hover.move(p,at:t,modifier:viewMask,tap:padTapDistance)
+        var aim=p
+        if padDpad == .pointer && !cards.active && !blocked && !dismissing && !p.held(viewMask) {
+            switch feedScroll.sample(p,at:t) {
+            case .step(let bit):aim.bits |= bit
+            case .scroll(let wheel):
+                aim.bits &= ~(8192|1024)
+                sendFeedScroll(wheel)
+            case .wait:aim.bits &= ~(8192|1024)
+            case .pass:break
+            }
+        } else {feedScroll=FeedScroll()}
+        let step=hover.move(aim,at:t,modifier:viewMask,tap:padTapDistance)
         deliverPointer(step == .zero ? delta:step,p,at:t)
         if p.held(viewMask) && p.held(8192|1024) && !pad.held(8192|1024) {
             adjustIPad(p.held(8192) ? 0.1:-0.1)
@@ -291,7 +307,7 @@ final class Orbit: ObservableObject {
         }
         dismissing=true
         pageSwipe=PageSwipe()
-        PadBridge.gesture(gesture,method:stroke) { [weak self] ok in
+        PadBridge.gesture(gesture,method:stroke,windowed:padFullscreen == .docked) { [weak self] ok in
             self?.finishGesture(gesture,sent:ok,method:stroke)
         }
     }
@@ -444,6 +460,24 @@ final class Orbit: ObservableObject {
     var canTryRemote:Bool {
         page == 3 && live && !blocked && !checkingPad && !dismissing &&
         guardingPages && SharedPointer.buttons(pad) == 0 && !pad.held(0x3c00)
+    }
+    private func sendFeedScroll(_ wheel:UInt8) {
+        guard guardingPages,!cards.active,!dismissing,SharedPointer.buttons(pad)==0 else {return}
+        PadBridge.scroll(wheel) { _ in }
+    }
+    func tryScroll(down:Bool) {
+        guard canTryRemote else {return}
+        let sequence=commandSequence
+        for i in 0..<6 {
+            DispatchQueue.main.asyncAfter(deadline:.now()+Double(i)*0.028) { [weak self] in
+                guard let self,self.canTryRemote,self.commandSequence==sequence else {return}
+                self.sendFeedScroll(FeedScroll.wheel(down:down,ticks:4))
+            }
+        }
+    }
+    func tryPlayer() {
+        guard canTryRemote,!cards.active else {return}
+        remoteScreen(held:false)
     }
     func trySection(back:Bool) {
         guard canTryRemote, !cards.active, padDpad == .items else {return}
@@ -778,6 +812,7 @@ final class Orbit: ObservableObject {
                 case .escape:self.lastAction = "iPad · Escape"
                 case .openItem,.openDown:self.lastAction = "iPad · Open selection"
                 case .enter:self.lastAction = "iPad · Return"
+                case .controlCenter:self.lastAction = "iPad · Control Center · adjust the volume slider"
                 case .dictation:self.lastAction = "Dictation shortcut sent · select a text field on iPad"
                 case .videoFull: self.lastAction = "iPad  ·  Player fullscreen key sent"
                 case .windowFull: self.lastAction = "iPad  ·  Window fullscreen key sent"
@@ -1049,7 +1084,7 @@ final class Orbit: ObservableObject {
     func release() {
         padGesture=PadGesture()
         textClicks.cancel()
-        cancelShake();cards.cancel();clearFocus();remoteSelection.reset()
+        cancelShake();cards.cancel();clearFocus();remoteSelection.reset();feedScroll=FeedScroll()
         steamDown=nil;steamHeld=false;pendingHome=false
         deleting = nil
         ipadBDown=nil;iPadSelectDown=nil;viewDown = nil; precisionDown = nil; backTarget = nil
@@ -1268,6 +1303,7 @@ final class Orbit: ObservableObject {
             return
         }
         let t=shortcutTime()
+        if !physical.held(65536) {volumeOnPad=nil}
         let active=chords.active
         let event=chords.sample(physical,at:t,game:layer == .steam,
             recording:capture.isRecording || capture.recordingPending,desktop:desktop)
@@ -1277,7 +1313,18 @@ final class Orbit: ObservableObject {
                 motion=SurfaceMotion()
             }
             chord=chords.active ? 1:0
-            if let event {command(event)}
+            if let event {
+                if case .volume=event {
+                    if volumeOnPad==nil {
+                        volumeOnPad=desktop && iPadTarget && physical.held(0x200000)
+                        if volumeOnPad==true {
+                            remoteSelection.reset()
+                            requestPad(.controlCenter)
+                        }
+                    }
+                    if volumeOnPad != true {command(event)}
+                } else {command(event)}
+            }
             if !chords.active {lastPhysical=physical;blocked=physical.held(0x0ccfffff)}
             return
         }
@@ -1356,6 +1403,18 @@ final class Orbit: ObservableObject {
         guard layer != .steam && (hid.ready || layer == .ipad) else {return}
         if layer == .desk || layer == .ipad {
             if press(viewMask), iPadTarget {iPadSelectDown=now();viewDown=nil}
+            if remote && p.held(viewMask) && press(16) && !cards.active {
+                iPadSelectDown=nil;voiceStart=nil
+                remoteSelection.reset()
+                requestPad(.controlCenter)
+                return
+            }
+            if remote && p.held(viewMask) && press(8) && !cards.active {
+                iPadSelectDown=nil
+                padDpad = .items
+                padConfirmation = (padConfirmation == .files || padConfirmation == .filesDown) ? .space:.files
+                flash("A · "+padConfirmation.rawValue);pulse(.right);return
+            }
             if p.held(0x3c00|menuMask|0x10000) || !iPadTarget {iPadSelectDown=nil}
             if !p.held(viewMask),let start=iPadSelectDown {
                 iPadSelectDown=nil

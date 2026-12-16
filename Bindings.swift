@@ -16,7 +16,7 @@ enum PadConfirmation:String,CaseIterable {
     var focusNext:Bool {self == .enterFocus || self == .spaceFocus}
 }
 enum PadFullscreen:String,CaseIterable {
-    case swipe="Video swipe", player="Player key", doubleClick="Double-click", window="App window"
+    case swipe="Video swipe", docked="Video with Dock", player="Player key", doubleClick="Double-click", window="App window"
     static func load(_ defaults:UserDefaults = .standard) -> Self {
         guard let raw = defaults.string(forKey:"padFullscreen"), let preference=Self(rawValue:raw) else {return .swipe}
         return preference

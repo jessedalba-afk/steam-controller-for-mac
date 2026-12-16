@@ -45,7 +45,7 @@ struct ControllerChords {
             else if !game && t-pairSince! >= 0.8 {done=true;return .startRecording}
             return nil
         }
-        let pad=p.held(0x2000000) ? 1:p.held(0x200000) ? 2:0
+        let pad=p.held(0x200000) ? 2:p.held(0x2000000) ? 1:0
         // A resting thumb must not consume Mission Control or iPad Home.
         guard !game && p.held(65536) else {
             baseline=nil

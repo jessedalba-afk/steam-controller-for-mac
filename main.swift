@@ -1,5 +1,33 @@
 import SwiftUI
 
+private struct VolumeIndicator:View {
+    let percent:Int
+    static func level(_ message:String)->Int? {
+        let prefix="Volume  ·  "
+        guard message.hasPrefix(prefix),message.hasSuffix("%"),
+              let value=Int(message.dropFirst(prefix.count).dropLast()),
+              (0...100).contains(value),message=="\(prefix)\(value)%" else {return nil}
+        return value
+    }
+    var body:some View {
+        HStack(spacing:12) {
+            Image(systemName:percent == 0 ? "speaker.slash.fill":"speaker.wave.\((percent+33)/34).fill")
+                .frame(width:24)
+            Capsule().fill(.white.opacity(0.25))
+                .frame(width:160,height:7)
+                .overlay(alignment:.leading) {
+                    Capsule().fill(.white).frame(width:CGFloat(percent)*1.6)
+                }
+            Text("\(percent)%").monospacedDigit().frame(width:46,alignment:.trailing)
+        }
+        .font(.system(size:15,weight:.semibold)).foregroundStyle(.white)
+        .padding(.horizontal,17).frame(height:44)
+        .background(Color.black.opacity(0.86),in:Capsule())
+        .accessibilityElement(children:.ignore)
+        .accessibilityLabel("Volume").accessibilityValue("\(percent)%")
+    }
+}
+
 final class Floating:NSPanel {
     override var canBecomeKey:Bool {false}
     override var canBecomeMain:Bool {false}
@@ -19,8 +47,17 @@ final class App:NSObject, NSApplicationDelegate, NSWindowDelegate {
         toast.level = .popUpMenu; toast.ignoresMouseEvents = true; toast.isOpaque = false
         toast.backgroundColor = .clear; toast.hidesOnDeactivate = false
         toast.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]
-        let view = NSHostingView(rootView:Text(title).font(.headline).foregroundStyle(.white).padding(.vertical,11).padding(.horizontal,21).background(Color.black.opacity(0.86),in:Capsule()))
-        toast.contentView = view
+        let view:NSView
+        if let level=VolumeIndicator.level(title) {
+            let indicator=VolumeIndicator(percent:level)
+            if let host=toast.contentView as? NSHostingView<VolumeIndicator> {
+                host.rootView=indicator
+                view=host
+            } else {view=NSHostingView(rootView:indicator)}
+        } else {
+            view=NSHostingView(rootView:Text(title).font(.headline).foregroundStyle(.white).padding(.vertical,11).padding(.horizontal,21).background(Color.black.opacity(0.86),in:Capsule()))
+        }
+        if toast.contentView !== view {toast.contentView = view}
         let size = view.fittingSize
         toast.setFrame(NSRect(x:screen.midX-size.width/2,y:screen.maxY-65,width:size.width,height:size.height),display:true)
         toast.orderFrontRegardless()
@@ -130,6 +167,10 @@ final class App:NSObject, NSApplicationDelegate, NSWindowDelegate {
 // Exercise the real menu and controller state machine without launching the
 // application delegate, opening a receiver, or accessing a connected device.
 @MainActor private func runSyntheticTests() {
+    for level in 0...100 {precondition(VolumeIndicator.level("Volume  ·  \(level)%")==level)}
+    for text in ["Muted","Volume  ·  -1%","Volume  ·  101%","Volume  ·  05%","Volume  ·  5% extra"] {
+        precondition(VolumeIndicator.level(text)==nil)
+    }
     let menu=NSMenu()
     App.fillMenu(menu,target:nil,detail:"Disconnected",battery:nil,recording:nil)
     let resting=menu.items[0].view!.frame.size
