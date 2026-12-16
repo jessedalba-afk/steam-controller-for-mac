@@ -78,10 +78,11 @@ extension App:NSMenuDelegate {
         let mode=orbit.layer == .desk ? (orbit.iPadTarget ? "iPad":"Mac"):orbit.layer.rawValue
         let detail = !orbit.permissionsOK ? "Controller access needed":orbit.live ? mode+"  ·  "+orbit.transport:"Disconnected"
         let recording=(orbit.capture.recordingPending || orbit.capture.isRecording) ? orbit.capture.status:nil
-        Self.fillMenu(menu,target:self,detail:detail,battery:orbit.live ? orbit.hid.battery:nil,recording:recording)
+        Self.fillMenu(menu,target:self,detail:detail,battery:orbit.live ? orbit.hid.battery:nil,recording:recording,
+                      canFind:orbit.live && orbit.hid.device != nil && orbit.layer != .steam,finding:orbit.finding)
     }
 
-    static func fillMenu(_ menu:NSMenu,target:App?,detail:String,battery:Int?,recording:String?) {
+    static func fillMenu(_ menu:NSMenu,target:App?,detail:String,battery:Int?,recording:String?,canFind:Bool=false,finding:Bool=false) {
         menu.removeAllItems()
         let card=ControllerStatusCard(name:"Steam Controller",detail:detail,battery:battery,recording:recording)
         let header=NSHostingView(rootView:card)
@@ -98,12 +99,17 @@ extension App:NSMenuDelegate {
             entry.image=NSImage(systemSymbolName:symbol,accessibilityDescription:nil)
             menu.addItem(entry)
         }
+        command(finding ? "Stop tune":"Find controller",finding ? "stop.circle":"waveform",11,key:"")
+        menu.item(withTag:11)?.isEnabled = finding || canFind
+        menu.item(withTag:11)?.toolTip = finding ? "Stop the controller tune" :
+            canFind ? "Play a short tune through the controller":"Connect the controller and leave Game mode to play a tune."
         command("Settings…","gearshape",9,key:",")
         command("Quit Steam Controller","power",10,key:"q")
     }
 
     @objc private func menuAction(_ sender:NSMenuItem) {
         switch sender.tag {
+        case 11:orbit.findController()
         case 9:
             orbit.page=4
             orbit.showSetup=false

@@ -51,7 +51,7 @@ Keep your Mac mouse or trackpad nearby during setup. In **System Settings → Pr
 | --- | --- |
 | [Input Monitoring](https://support.apple.com/en-asia/guide/mac-help/mchl4cedafb6/27/mac/27) | To receive the controller’s inputs |
 | [Accessibility](https://support.apple.com/en-ie/guide/mac-help/mh43185/27/mac/27) | To move, click, type and navigate Mac controls |
-| [Screen & System Audio Recording](https://support.apple.com/en-euro/guide/mac-help/mchld6aa7d23/27/mac/27) | For capture only. Earlier macOS versions may label it Screen Recording. |
+| [Screen & System Audio Recording](https://support.apple.com/en-euro/guide/mac-help/mchld6aa7d23/27/mac/27) | For Mac capture only. Earlier macOS versions may label it Screen Recording. |
 
 Choose **Reopen app** after changing permissions. If a switch is missing, use **+** in that permission list to add the installed app. Keep the app in the same location. See [Security and privacy](../SECURITY.md) for details.
 
@@ -111,13 +111,16 @@ Choose **Reopen app** after changing permissions. If a switch is missing, use **
 | Mute or unmute the Mac | Hold Steam and tap ••• |
 | Adjust Mac volume | With the pointer on Mac, hold Steam and slide up or down on the right pad. Steam + left pad adjusts Mac volume from either screen. |
 | Adjust iPad volume (0.0.2) | With the pointer on iPad, hold Steam and slide up or down on the right pad to toggle Control Center. Release Steam, aim at the speaker slider with the right stick, then hold RT and move the stick up or down. |
-| Take a Mac screenshot | Press Start and Select together, then release promptly. |
-| Record the Mac screen | Hold Start + Select together for 0.8 seconds, then release. Press the pair again to stop. Recordings are silent. |
+| Take a screenshot | Press Start and Select together, then release promptly. |
+| Record the screen | Hold Start + Select together for 0.8 seconds, then release. Press the pair again to stop. Recordings are silent. |
 | Toggle manual Game mode | Hold Start + Select + B together for one second. Press all three together to avoid a capture. |
 
-Move the pointer to the Mac display you want to capture before pressing the buttons. Capture includes the full display and any visible notifications. The iPad screen is separate. Choose **Settings → Capture → Open folder** or open `~/Movies/Steam Controller` in Finder. Allow screen recording if prompted, reopen the app and retry. Test with a blank desktop before capturing anything private.
+Move the pointer to the screen you want before pressing the buttons. Keep it there until the capture starts. The entire display is included, even notifications. Find PNG screenshots and silent MOV files in **Settings → Capture → Open folder** or `~/Movies/Steam Controller` on your Mac. Press the pair again to stop recording even after moving back to the other device.
 
-**Battery and feedback.** Look for battery warnings at 15% and 5% when the controller reports its charge. In **Settings → Pointer & haptics**, try the left, right and paired feedback tests, then adjust slide feedback while moving a thumb slowly. Use **Settings → General → Find controller** for a short haptic Rickroll. It needs a connected, awake controller. Listen near the couch.
+- **Mac.** Allow Screen Recording if prompted, reopen the app and retry.
+- **iPad in 0.0.2.** Connect one unlocked iPad by USB, tap **Trust** and close any QuickTime or iPad preview using it. Move the pointer onto iPad. The first time, macOS asks for **Camera** because it treats a tethered screen as a video input. Allow it and press the buttons again. The app only accepts an iPad display and uses no microphone. If it cannot reach the iPad, it cancels. The controller can stay on Bluetooth. Protected video may appear blank.
+
+**Battery and feedback.** Look for battery warnings at 15% and 5% when the controller reports its charge. In **Settings → Pointer & haptics**, try the left, right and paired feedback tests, then adjust slide feedback while moving a thumb slowly. Click the menu bar controller and choose **Find controller** for a short haptic Rickroll. Reopen the menu and choose **Stop tune** to end it. It needs a connected, awake controller. Listen near the couch.
 
 ## Typing
 
@@ -207,9 +210,11 @@ On iPad, turn on **Settings → Accessibility → Keyboards & Typing → Full Ke
 
 Enable [iPad Dictation](https://support.apple.com/guide/ipad/ipad55d35a41/ipados) in **Settings → General → Keyboard**. Click the iPad text field, leave the pointer there and tap **•••** for Globe-D. Speak toward the iPad. Use its keyboard button to end dictation if needed.
 
-**Browse while you watch.** In the iPad YouTube app, move the pointer over the upper half of the video and tap **B**. The controller drags the video downward. If you started in fullscreen, the first swipe may leave fullscreen. Point at the player again and tap B for the mini player. Some videos and app layouts don’t support this.
+**Keep the Dock visible while watching YouTube.** In the Mac app’s iPad settings choose **Video with Dock**, **Space**, and **B lowers the YouTube player**. These settings apply across iPad apps. Universal Control does not identify the current app.
 
-With a D-pad highlight, B still goes back. Hold **B** for half a second or press **R5** for Back when pointing. **X** is Backspace. Universal Control can’t tell which iPad app is open, so a short B press can drag in other apps too. Switch off **iPad → B lowers the YouTube player** to keep B as Back everywhere.
+1. **Lower a video.** Point inside the upper half of the video, clear of the title bar. Tap **B**, even after selecting a recommendation with the D-pad. Or flick straight down from the top edge of the left pad past its midpoint. Start nearer the middle for ordinary scrolling. In fullscreen the first gesture may return to the regular player. Lower it again for the mini-player.
+2. **Leave a channel.** Hold **B** to move the Full Keyboard Access outline through sections. Release when YouTube’s house icon is highlighted and press **A**. Use **LB / RB** for single steps. If needed, point at the house icon with the right stick and click the stick. Confirm the house icon before pressing A because the mini-player’s close button can also get focus.
+3. **Go back in other apps.** **R5** sends Back. For folders use **Select + Y** to switch to Files. Switch off **B lowers the YouTube player** to keep B as Back in all apps.
 
 For video, click the player and tap **Start** to send Space. Some players ignore Space, and Full Keyboard Access can activate the highlighted control. Keep the pointer over the video. Under **iPad → Select**, choose the action your player understands.
 
@@ -221,9 +226,11 @@ For video, click the player and tap **Start** to send Space. Some players ignore
 | Double-click | Players that toggle fullscreen on a double-click |
 | App window | Toggle the entire window with Globe-F. In Video swipe, Player key or Double-click mode, hold Select for 0.6 seconds for this action. |
 
-**Tap Steam** to close the active window or tab. Save changes first. Choose **Home** in iPad settings if you prefer to leave the window open.
+**Tap Steam** in the YouTube setup above to go to the iPad Home Screen. In other configurations check **Tap Steam** in settings. **Close window** can close the active window or browser tab. Save changes first.
 
-**Hold Steam for half a second** to show open apps. Release, aim at the lower half of the intended card and tap Steam within 25 seconds to [flick the card away](https://support.apple.com/guide/ipad/quit-and-reopen-an-app-ipad79518d15/ipados). Press B in the App Switcher to return Home.
+**Hold Steam for half a second** to show open apps. Release, aim at the lower half of the intended card and tap Steam within 25 seconds to [flick the card away](https://support.apple.com/guide/ipad/quit-and-reopen-an-app-ipad79518d15/ipados). You can also swipe up on the left pad or tap **Start**. Lift your thumb and aim again before the next card.
+
+To clear several cards, hold **Start** and pause on each card in turn. Release Start to stop. The app requires a fresh aim for each dismissal because iPadOS can leave the switcher without telling the Mac. There is no automatic close-all command. Press **B** in the App Switcher to return Home.
 
 If the card springs back, aim again and try **X** for a scroll gesture. Under **iPad → Button actions → App Switcher**, try **Deep flick** for extra travel or **Scroll** to keep the pointer in place. When Steam scrolls, X uses a quick flick. Outside the switcher X deletes text again. Check the card each time. The Mac cannot see which iPad app, card, Home page or playback state is active.
 

@@ -536,7 +536,7 @@ private struct RecordingControl:View {
 private struct CaptureSettings:View {
     @ObservedObject var capture:MacCapture
     var body:some View {
-        GuideGroup("Mac screen capture",icon:"record.circle") {
+        GuideGroup("Screen capture",icon:"record.circle") {
             HStack(spacing:12) {
                 Text(capture.status).fontWeight(.medium).fixedSize(horizontal:false,vertical:true)
                 Spacer(minLength:0)
@@ -557,8 +557,8 @@ private struct CaptureSettings:View {
                 ("Press again","Stop recording and save the video.")
             ])
             Divider()
-            GuideNote("The entire Mac display under the pointer is captured, including notifications. Files stay in Movies / Steam Controller. The iPad screen is separate.")
-            GuideNote("macOS may ask for Screen Recording access the first time. Allow it in System Settings, reopen the app and try again.")
+            GuideNote("Capture the screen under the pointer, including notifications. Screenshots and silent movies stay in Movies / Steam Controller on this Mac.")
+            GuideNote("Mac requires Screen Recording. For iPad, connect one unlocked iPad by USB, tap Trust and close any live preview. Allow Camera for the iPad display, then press the buttons again.")
             Button("Screen Recording settings…") {
                 if let url=URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
                     NSWorkspace.shared.open(url)
@@ -773,7 +773,7 @@ struct Guide:View {
     private var desktopPage:some View {
         let ipad=connected && (o.layer == .ipad || (o.layer == .desk && o.iPadTarget))
         let profile:Profile=ipad ? .ipad:.mac
-        let steam=o.swipeInstead ? "Swipe assist":o.closeWindow ? "Close window":"Home Screen"
+        let steam=o.dockedVideo ? "Home Screen":o.swipeInstead ? "Swipe assist":o.closeWindow ? "Close window":"Home Screen"
         return VStack(alignment:.leading,spacing:17) {
             hero
             VStack(alignment:.leading,spacing:10) {
@@ -807,9 +807,10 @@ struct Guide:View {
                     DisclosureGroup("More shortcuts",isExpanded:$moreButtons) {
                         GuideMappings(rows:ipad ? [
                             ("Hold Steam","Show open apps. Aim at a card and tap Steam to swipe it up."),
-                            ("D-pad",o.padDpad == .items ? "Move the highlight. A selects. B goes back.":"Move the pointer. A clicks."),
+                            ("D-pad",o.padDpad == .items ? "Move the highlight. A selects. R5 goes back.":"Move the pointer. A clicks."),
                             ("LB / RB",o.padDpad == .items ? "Previous or next section.":"Back or forward."),
-                            ("Hold Select","Toggle the app window or send the player key."),
+                            ("Hold Select",o.padFullscreen == .docked ? "Lower the video inside its window.":"Toggle the app window or send the player key."),
+                            ("Start + Select","USB iPad capture. Tap for a screenshot or hold to record."),
                             ("L4 / L5","Go forward or back in your browser.")
                         ] : [
                             ("Right stick click","Click, or hold for precision."),
@@ -1033,7 +1034,7 @@ struct Guide:View {
                         HStack {
                             Button(o.padFullscreen == .window ? "Toggle app window":"Test video fullscreen") {o.testStickCrossing(.fullscreen)}
                             Button("Lower video") {o.testStickCrossing(.lower)}
-                            Button("Close iPad window or tab") {o.testStickCrossing(.close)}
+                            if !o.dockedVideo {Button("Close iPad window or tab") {o.testStickCrossing(.close)}}
                         }.buttonStyle(GuideButton()).disabled(o.checkingPad || !connected || o.layer != .desk)
                         Divider()
                         HStack {
@@ -1054,7 +1055,7 @@ struct Guide:View {
                                         .accessibilityLabel("D-pad " + direction.rawValue)
                                 }
                                 Button("A · Select"){o.trySelect()}
-                                Button("B · Back"){if o.canTryRemote {o.backOnPad()}}
+                                Button(o.dockedVideo && !o.cards.active ? "Tap B":"B · Back"){if o.canTryRemote {o.tapRemoteB()}}
                                 if o.cards.active {
                                     Button("Swipe card"){o.tryCardSwipe()}
                                 }
@@ -1114,17 +1115,24 @@ struct Guide:View {
                 GuideNote("iPad volume · Hold Steam and slide on the right pad to toggle Control Center. Drag the volume slider with RT and the right stick. The left pad adjusts Mac volume.")
                 Divider()
                 GuideToggle("B lowers the YouTube player",isOn:$o.miniPlayer)
-                GuideNote("Point at the video and tap B to swipe it down. This gesture works across iPad apps. With a D-pad highlight, B goes back. Hold B or use R5 for Back anytime.")
+                if o.dockedVideo {
+                    GuideNote("Aim at the upper half of the video. Tap B or flick down from the top edge of the left pad to lower it. Start nearer the middle to scroll. On a channel, hold B to move the outline between sections. Release on YouTube’s Home icon and press A. R5 sends Back.")
+                    GuideNote("Tap Steam for Home. Hold Steam to show open apps. While Video with Dock, Space and B lowering are on, this applies to every iPad app.")
+                } else if o.miniPlayer {
+                    GuideNote("Point at the video and tap B to lower it. With an item highlighted, B goes back. Hold B or use R5 for Back.")
+                }
                 Divider()
-                Picker("Tap Steam",selection:Binding(get:{o.swipeInstead ? 2:(o.closeWindow ? 0:1)},set:{o.swipeInstead = $0 == 2;o.closeWindow = $0 == 0})) {
-                    Text("Close window").tag(0)
-                    Text("Home").tag(1)
-                    Text("Swipe assist").tag(2)
-                }.pickerStyle(.segmented).tint(Color(white:0.42))
-                if o.swipeInstead {GuideNote("After tapping Steam, swipe down past the bottom edge twice with the right pad.")}
+                if !o.dockedVideo {
+                    Picker("Tap Steam",selection:Binding(get:{o.swipeInstead ? 2:(o.closeWindow ? 0:1)},set:{o.swipeInstead = $0 == 2;o.closeWindow = $0 == 0})) {
+                        Text("Close window").tag(0)
+                        Text("Home").tag(1)
+                        Text("Swipe assist").tag(2)
+                    }.pickerStyle(.segmented).tint(Color(white:0.42))
+                    if o.swipeInstead {GuideNote("After tapping Steam, swipe down past the bottom edge twice with the right pad.")}
+                }
                 DisclosureGroup("App Switcher",isExpanded:$cardSettings) {
                     VStack(alignment:.leading,spacing:10) {
-                        GuideNote("Hold Steam for open apps. Move onto a card and tap Steam to dismiss it. Press B to leave.")
+                        GuideNote("Hold Steam for open apps. Aim at a card and swipe up on the left pad, or tap Steam. To clear several, hold Start and pause over each card in turn. Release to stop. B leaves the switcher.")
                         Picker("Card gesture",selection:$o.cardSwipe) {
                             ForEach(CardSwipe.allCases,id:\.self) {Text($0.rawValue).tag($0)}
                         }.pickerStyle(.segmented).tint(Color(white:0.42)).disabled(!o.protectPages)
@@ -1149,10 +1157,10 @@ struct Guide:View {
             GuideGroup("Other shortcuts") {
                 GuideMappings(rows:[
                     ("Right pad or stick","Move the pointer. Click either stick to select."),
-                    ("Left pad or stick","Swipe through pages or scroll."),
+                    ("Left pad or stick","Swipe through pages or scroll. In the App Switcher, flick the left pad up to dismiss a card."),
                     ("Y","Switch between item and pointer navigation."),
                     ("•••","Select a text field, then press to dictate on iPad."),
-                    ("Start","Play or pause the focused video."),
+                    ("Start","Play or pause. In the App Switcher, dismiss the aimed card."),
                     ("LB / RB",o.padDpad == .items ? "Previous or next section.":"Back or forward."),
                     ("L4 / L5","Forward or back."),
                     ("B / R5",o.miniPlayer ? "Lower video or go back / always go back.":"Go back."),

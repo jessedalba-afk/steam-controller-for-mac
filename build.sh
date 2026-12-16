@@ -17,6 +17,7 @@ case "${1:-}" in
         usage='<key>CFBundleIconFile</key><string>Steam Controller for Mac.icns</string>
 <key>LSUIElement</key><true/>
 <key>NSInputMonitoringUsageDescription</key><string>Read your Steam Controller buttons, sticks and trackpads.</string>
+<key>NSCameraUsageDescription</key><string>Save a screenshot or silent recording of your USB-connected iPad display when you press Start and Select together. No webcam or microphone is used.</string>
 <key>NSScreenCaptureUsageDescription</key><string>Save screenshots and silent screen recordings when you press Start and Select together.</string>
 <key>SUFeedURL</key><string>https://github.com/jessedalba-afk/steam-controller-for-mac/releases/latest/download/appcast.xml</string>
 <key>SUPublicEDKey</key><string>B03Xu8KOcOH8Djnqmpu7nLlWXxDh6y3aNp52D2jR2MA=</string>
@@ -83,7 +84,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>NSHumanReadableCopyright</key><string>Made by Jesse Dalba</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>28</string>
+<key>CFBundleVersion</key><string>30</string>
 <key>CFBundleShortVersionString</key><string>0.0.2</string>
 $usage
 </dict></plist>

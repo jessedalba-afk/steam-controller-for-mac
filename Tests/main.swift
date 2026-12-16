@@ -1417,3 +1417,101 @@ do {
     precondition(wheel(0.5,false,true) == wheel(2,true,true))
     print("PASS   Shared vertical speed and reverse settings preserve horizontal iPad page swipes")
 }
+
+do {
+    let o=model(.ipad)
+    var t=10.0, gestures=[PointerGesture](),keys=[PadShortcut]()
+    o.miniPlayer=true;o.padFullscreen = .docked
+    o.testGesture={gestures.append($0);return true}
+    o.sendToPad={keys.append($0);return true}
+    o.shortcutTime={t}
+    tap(o,8192);tap(o,1);tap(o,2)
+    precondition(gestures == [.miniPlayer] && keys == [.up,.play])
+    o.input(sample(2));t+=0.52;o.input(sample(2));t+=0.9;o.input(sample(2));o.input(Pad())
+    precondition(keys == [.up,.play,.tab,.tab] && gestures == [.miniPlayer])
+    tap(o,1);tap(o,256);tap(o,65536)
+    precondition(Array(keys.suffix(3)) == [.play,.back,.home])
+    o.padConfirmation = .files
+    tap(o,8192);tap(o,2)
+    precondition(keys.last == .back && gestures == [.miniPlayer])
+    o.padConfirmation = .space
+    o.cards.arm(at:t);tap(o,2)
+    precondition(keys.last == .home && !o.cards.active)
+    precondition(!keys.contains(.close) && !keys.contains(.windowFull))
+    print("PASS   Docked B after D-pad and A, channel section scan, Home, Files and switcher isolation")
+}
+
+do {
+    let o=model(.ipad)
+    var t=10.0,gestures=[PointerGesture]()
+    o.shortcutTime={t};o.testGesture={gestures.append($0);return true}
+    o.miniPlayer=true;o.padFullscreen = .docked
+    func swipe(_ points:[Double],dx:Double=0,step:Double=0.04) {
+        o.input(Pad())
+        var p=sample(0x2000000)
+        for (index,y) in points.enumerated() {
+            p.leftX=dx*Double(index);p.scroll=y;t+=step;o.input(p)
+        }
+        o.input(Pad())
+    }
+    swipe([0.1,-0.2,-0.9]);swipe([0.8,0.4,-0.6],dx:0.26)
+    swipe([0.9,0.5,-0.6],step:0.18)
+    precondition(gestures.isEmpty)
+    swipe([0.8,0.3,-0.4,-0.8,0.9,-0.9])
+    precondition(gestures == [.miniPlayer])
+    o.padConfirmation = .files;swipe([0.9,0.4,-0.4])
+    precondition(gestures == [.miniPlayer])
+    o.padConfirmation = .space
+    o.cards.arm(at:t-1)
+    o.cards.move(PointerReport(x:20),at:t)
+    swipe([0.8,0.2,-0.7]);swipe([-0.6,-0.55,0.7],dx:0.19)
+    precondition(gestures == [.miniPlayer])
+    swipe([-0.6,-0.4,0.3,0.7]);swipe([-0.9,0.1,0.9])
+    precondition(gestures == [.miniPlayer,.card])
+    var reports=[PointerReport]()
+    precondition(PointerGesture.miniPlayer.perform(windowed:true,remote:{true},post:{reports.append($0);return true},delay:{_ in}))
+    let lift=reports.firstIndex(where:{$0.isRelease})!
+    precondition(reports[..<lift].reduce(0){$0+$1.y} == 192)
+    precondition(reports[lift...].allSatisfy{$0.buttons==0} && reports.reduce(0){$0+$1.y}==0)
+    print("PASS   Left pad distinguishes app dismissal, video pull, horizontal motion and normal scrolling")
+}
+
+do {
+    for swap in [false,true] {
+        let o=model(.ipad)
+        o.swapMenu=swap
+        var t=10.0,gestures=[PointerGesture](),keys=[PadShortcut]()
+        o.shortcutTime={t};o.testGesture={gestures.append($0);return true}
+        o.sendToPad={keys.append($0);return true}
+        o.cards.arm(at:t-1)
+        tap(o,o.menuMask)
+        precondition(gestures.isEmpty && keys.isEmpty)
+        o.cards.move(PointerReport(x:22),at:t)
+        let held=sample(o.menuMask)
+        o.input(held);t+=0.6;o.input(held);t+=0.9;o.input(held)
+        precondition(gestures == [.card])
+        o.cards.move(PointerReport(x:24),at:t);t+=0.14;o.input(held)
+        precondition(gestures == [.card])
+        t+=0.3;o.input(held);o.input(Pad())
+        precondition(gestures == [.card,.card] && keys.isEmpty)
+        o.cards.arm(at:t-30);tap(o,o.menuMask)
+        precondition(!o.cards.active && gestures.count==2 && keys.isEmpty)
+        tap(o,o.menuMask)
+        precondition(keys==[.play])
+    }
+    print("PASS   Start clears only freshly aimed cards, stops on release or timeout and never plays on dismissal")
+}
+
+do {
+    let o=model(.desk)
+    var remote=true,t=10.0,results=[String]()
+    o.routeRemote={remote};o.shortcutTime={t}
+    o.testCapture={device,record in results.append((device ? "pad":"mac")+(record ? " movie":" photo"))}
+    let pair=sample(0x4040)
+    o.input(pair);o.input(Pad())
+    o.input(pair);t+=0.9;o.input(pair);o.input(Pad())
+    o.input(pair);remote=false;o.input(Pad())
+    o.input(pair);o.input(Pad())
+    precondition(results == ["pad photo","pad movie","mac photo"])
+    print("PASS   Start + Select targets iPad screenshots and movies and cancels on a display crossing")
+}

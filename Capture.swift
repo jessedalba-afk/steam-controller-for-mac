@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import Combine
+import CoreMediaIO
 import ScreenCaptureKit
 import UniformTypeIdentifiers
 
@@ -14,6 +15,7 @@ final class MacCapture: ObservableObject {
     var flash: (String) -> Void = { _ in }
     var statusChanged: () -> Void = {}
     private var movie: DisplayMovie?
+    private var tablet: TabletCapture?
     private var quit: (() -> Void)?
     private var cancelled = false
     private let testRun = CommandLine.arguments.contains("--test")
@@ -32,12 +34,13 @@ final class MacCapture: ObservableObject {
         } catch { flash(error.localizedDescription) }
     }
 
-    func screenshot() { begin(record: false) }
-    func start() { begin(record: true) }
+    func screenshot(iPad: Bool = false) { begin(record: false, iPad: iPad) }
+    func start(iPad: Bool = false) { begin(record: true, iPad: iPad) }
 
-    private func begin(record: Bool) {
+    private func begin(record: Bool, iPad: Bool) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard !testRun, !isBusy, !isRecording, quit == nil else { return }
+        if iPad { beginTablet(record: record); return }
         guard CGPreflightScreenCaptureAccess() else {
             _ = CGRequestScreenCaptureAccess()
             finish("Allow Screen Recording in System Settings, then reopen the app")
@@ -99,8 +102,50 @@ final class MacCapture: ObservableObject {
         }
     }
 
+    private func beginTablet(record: Bool) {
+        guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
+            if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
+                // Never capture automatically when the user leaves the permission sheet.
+                AVCaptureDevice.requestAccess(for: .video) { _ in }
+            }
+            finish("Allow Camera for the USB iPad display, then press Start + Select again")
+            return
+        }
+        do { try Self.createFolder() } catch { finish(error.localizedDescription); return }
+        let source = TabletCapture(url: Self.destination(movie: record, iPad: true), record: record)
+        tablet = source
+        isBusy = true
+        cancelled = false
+        recordingPending = record
+        status = "Connecting to the USB iPad display…"
+        statusChanged()
+        source.started = { [weak self, weak source] in
+            guard let self, self.tablet === source, !self.cancelled else { return }
+            self.recordingPending = false
+            self.isRecording = true
+            self.isBusy = false
+            self.status = "Recording iPad · press Start + Select to stop"
+            self.statusChanged()
+            self.flash(self.status)
+        }
+        source.finished = { [weak self, weak source] message in
+            guard let self, let source, self.tablet === source else { return }
+            self.finish(message)
+        }
+        source.start()
+    }
+
     func stop() {
         dispatchPrecondition(condition: .onQueue(.main))
+        if let tablet {
+            guard !cancelled else { return }
+            cancelled = true
+            isBusy = true
+            status = isRecording ? "Saving iPad recording…" : "Cancelling iPad capture…"
+            statusChanged()
+            tablet.stop()
+            return
+        }
         if recordingPending {
             cancelled = true
             status = "Stopping recording…"
@@ -133,6 +178,7 @@ final class MacCapture: ObservableObject {
     }
     private func finish(_ message: String) {
         movie = nil
+        tablet = nil
         isRecording = false
         isBusy = false
         recordingPending = false
@@ -142,11 +188,11 @@ final class MacCapture: ObservableObject {
         reply()
     }
 
-    static func destination(movie: Bool) -> URL {
+    static func destination(movie: Bool, iPad: Bool = false) -> URL {
         let date = DateFormatter()
         date.locale = Locale(identifier: "en_US_POSIX")
         date.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        let prefix = movie ? "Recording" : "Screenshot"
+        let prefix = (iPad ? "iPad " : "") + (movie ? "Recording" : "Screenshot")
         let name = "\(prefix) \(date.string(from: Date())) \(UUID().uuidString.prefix(8))"
         return folder.appendingPathComponent(name).appendingPathExtension(movie ? "mov" : "png")
     }
@@ -171,8 +217,8 @@ final class MacCapture: ObservableObject {
 
 // A single serial queue owns the movie writer from its first frame through
 // finalization. There is no microphone or system audio input.
-private final class DisplayMovie: NSObject, SCStreamDelegate, SCStreamOutput {
-    private let queue = DispatchQueue(label: "SteamController.Movie", qos: .userInitiated)
+final class DisplayMovie: NSObject, SCStreamDelegate, SCStreamOutput {
+    private let queue: DispatchQueue
     private let writer: AVAssetWriter
     private let track: AVAssetWriterInput
     private var first: CMTime?
@@ -182,16 +228,22 @@ private final class DisplayMovie: NSObject, SCStreamDelegate, SCStreamOutput {
     private(set) var stream: SCStream!
     var interrupted: (() -> Void)?
 
-    init(filter: SCContentFilter, config: SCStreamConfiguration, url: URL) throws {
+    init(url: URL, width: Int, height: Int, queue: DispatchQueue) throws {
+        self.queue = queue
         writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         track = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
-            AVVideoWidthKey: config.width, AVVideoHeightKey: config.height
+            AVVideoWidthKey: width, AVVideoHeightKey: height
         ])
         super.init()
         track.expectsMediaDataInRealTime = true
         guard writer.canAdd(track) else { throw CocoaError(.fileWriteUnknown) }
         writer.add(track)
+    }
+
+    convenience init(filter: SCContentFilter, config: SCStreamConfiguration, url: URL) throws {
+        try self.init(url: url, width: config.width, height: config.height,
+                      queue: DispatchQueue(label: "SteamController.Movie", qos: .userInitiated))
         config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.queueDepth = 4
@@ -208,8 +260,12 @@ private final class DisplayMovie: NSObject, SCStreamDelegate, SCStreamOutput {
         guard !ended, type == .screen, sample.isValid, sample.imageBuffer != nil,
               let info = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false)
                 as? [[SCStreamFrameInfo: Any]],
-              let raw = info.first?[.status] as? Int, raw == SCFrameStatus.complete.rawValue,
-              sample.presentationTimeStamp.isNumeric else { return }
+              let raw = info.first?[.status] as? Int, raw == SCFrameStatus.complete.rawValue else { return }
+        append(sample)
+    }
+
+    func append(_ sample: CMSampleBuffer) {
+        guard !ended, sample.presentationTimeStamp.isNumeric else { return }
         let time = sample.presentationTimeStamp
         if first == nil {
             guard writer.startWriting() else { ended = true; interrupt(); return }
@@ -250,5 +306,124 @@ private final class DisplayMovie: NSObject, SCStreamDelegate, SCStreamOutput {
                            : writer.error?.localizedDescription ?? "Recording could not be saved")
             }
         }
+    }
+}
+
+// CoreMediaIO exposes a tethered iPad display as a muxed device. Never pick a
+// camera by position, use a default video device or fall back to a Mac display.
+final class TabletCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+    static func eligible(name: String, muxed: Bool, connected: Bool) -> Bool {
+        name == "iPad" && muxed && connected
+    }
+
+    private let queue = DispatchQueue(label: "SteamController.USBDisplay", qos: .userInitiated)
+    private let session = AVCaptureSession()
+    private let output = AVCaptureVideoDataOutput()
+    private let url: URL
+    private let record: Bool
+    private var ended = false
+    private var observers = [NSObjectProtocol]()
+    private var movie: DisplayMovie?
+    var started: () -> Void = {}
+    var finished: (String) -> Void = { _ in }
+
+    init(url: URL, record: Bool) {
+        self.url = url
+        self.record = record
+        super.init()
+    }
+
+    func start() {
+        queue.async { [self] in
+            var address = CMIOObjectPropertyAddress(
+                mSelector: CMIOObjectPropertySelector(kCMIOHardwarePropertyAllowScreenCaptureDevices),
+                mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeGlobal),
+                mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain))
+            var allow: UInt32 = 1
+            guard CMIOObjectSetPropertyData(CMIOObjectID(kCMIOObjectSystemObject), &address,
+                                            0, nil, 4, &allow) == noErr else {
+                end("USB display capture is unavailable")
+                return
+            }
+            queue.asyncAfter(deadline: .now() + 0.7) { [weak self] in self?.connect() }
+        }
+    }
+
+    private func connect() {
+        guard !ended else { return }
+        let sources = AVCaptureDevice.devices().filter {
+            Self.eligible(name: $0.localizedName, muxed: $0.hasMediaType(.muxed), connected: $0.isConnected)
+        }
+        guard sources.count == 1, let source = sources.first else {
+            end("Connect one unlocked iPad by USB and tap Trust")
+            return
+        }
+        guard !source.isInUseByAnotherApplication else {
+            end("Close QuickTime or another iPad preview, then try again")
+            return
+        }
+        do {
+            let input = try AVCaptureDeviceInput(device: source)
+            guard session.canAddInput(input) else { end("USB iPad input unavailable"); return }
+            session.addInput(input)
+            output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+            output.alwaysDiscardsLateVideoFrames = true
+            output.setSampleBufferDelegate(self, queue: queue)
+            guard session.canAddOutput(output) else { end("USB iPad display unavailable"); return }
+            session.addOutput(output)
+            for (event, object) in [(AVCaptureSession.runtimeErrorNotification, session as NSObject),
+                                    (AVCaptureSession.wasInterruptedNotification, session),
+                                    (AVCaptureDevice.wasDisconnectedNotification, source)] {
+                observers.append(NotificationCenter.default.addObserver(forName: event, object: object, queue: nil) {
+                    [weak self] _ in
+                    self?.queue.async { [weak self] in self?.end("iPad screen disconnected") }
+                })
+            }
+            session.startRunning()
+            queue.asyncAfter(deadline: .now() + 5) { [weak self] in
+                guard let self, self.movie == nil else { return }
+                self.end("No video received · unlock the iPad and check USB")
+            }
+        } catch { end(error.localizedDescription) }
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard !ended, sample.isValid, let buffer = sample.imageBuffer, sample.presentationTimeStamp.isNumeric else { return }
+        do {
+            if !record {
+                let image = CIImage(cvPixelBuffer: buffer)
+                guard let frame = CIContext().createCGImage(image, from: image.extent) else { return }
+                try MacCapture.save(frame, to: url)
+                end("iPad screenshot saved in Movies / Steam Controller")
+                return
+            }
+            if movie == nil {
+                let size = MacCapture.dimensions(width: Double(CVPixelBufferGetWidth(buffer)),
+                                                 height: Double(CVPixelBufferGetHeight(buffer)), movie: true)
+                let writer = try DisplayMovie(url: url, width: size.width, height: size.height, queue: queue)
+                writer.interrupted = { [weak self] in self?.stop() }
+                movie = writer
+                DispatchQueue.main.async { [weak self] in self?.started() }
+            }
+            movie?.append(sample)
+        } catch { end(error.localizedDescription) }
+    }
+
+    func stop() {
+        queue.async { [self] in end("iPad capture cancelled") }
+    }
+
+    private func end(_ message: String) {
+        guard !ended else { return }
+        ended = true
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        observers.removeAll()
+        output.setSampleBufferDelegate(nil, queue: nil)
+        if session.isRunning { session.stopRunning() }
+        let complete = { [self] (status: String) in
+            DispatchQueue.main.async { self.finished(status) }
+        }
+        if let movie { movie.finalize(complete) }
+        else { complete(message) }
     }
 }

@@ -102,8 +102,8 @@ The controller stays paired to the Mac. First make sure your regular Mac trackpa
 
 - **Navigate.** Point with the right stick or pad and swipe with the left. Adjust iPad speed with Select + Up or Down. Press Y to switch between clickable items and pointer steps.
 - **Open folders in Files.** Enable Full Keyboard Access. Choose **iPad → A / R4 selects with → Files (⌘O)**. Use LB and RB to switch sections, the D-pad to highlight and A to open. Switch back to Space for general navigation.
-- **Watch or dictate.** Aim at a video and tap Select for a fullscreen gesture. Tap B over a YouTube video to lower the player. In a text field, tap **•••** to dictate using the iPad microphone.
-- **Manage windows.** Tap Steam to close the active window or browser tab, or choose Home in settings. Hold Steam to show open apps. Aim at the lower half of a card and tap Steam to flick it away.
+- **Watch or dictate.** Aim at a video and tap Select for a fullscreen gesture. With **Video with Dock** and **Space**, aim at the player and tap B or flick down from the top of the left pad. On a channel, hold B until YouTube’s Home icon is highlighted and press A. In a text field, tap **•••** to dictate using the iPad microphone.
+- **Manage windows.** In the docked video setup, tap Steam for iPad Home. Hold Steam to show open apps. Aim at a card and flick up on the left pad. To dismiss several, hold Start and pause over each card.
 
 The Mac can’t identify the active iPad app or confirm what happened on screen. Focus order, cursor acceleration, video controls and gestures vary by app. [See alternate controls for Files, video and the App Switcher](docs/Setup.md#practice-on-the-dock-and-in-files).
 
@@ -127,8 +127,8 @@ The Mac can’t identify the active iPad app or confirm what happened on screen.
 | Button layouts and backups | **Settings → Profiles** saves and shares individual profiles or backs up the entire library. [Import and restore](docs/Setup.md#profiles-and-backups) |
 | Pointer and haptics | Tune speed, scrolling, slide feedback and highlight color. Enable two-pad pinch and spread for zoom or swipe both thumbs up for Mission Control. |
 | Sound | Hold Steam and slide vertically on a pad for Mac volume. Steam + ••• toggles mute. |
-| Screen capture | Tap Start + Select for a screenshot. Hold for 0.8 seconds to record a silent movie. Press both again to stop. Find captures in `~/Movies/Steam Controller`. |
-| Battery and Find controller | Check the menu bar for connection, charge and recording status. Warnings appear at 15% and 5% when charge is available. **Settings → General → Find controller** plays a short haptic tune on a connected, awake controller. |
+| Screen capture | Tap Start + Select for a screenshot. Hold for 0.8 seconds to record a silent movie. Press both again to stop. For iPad, connect by USB and allow Camera for the tethered display. Find captures in `~/Movies/Steam Controller` on your Mac. |
+| Battery and Find controller | Check the menu bar for connection, charge and recording status. Warnings appear at 15% and 5% when charge is available. **Find controller** in the controller menu plays a short haptic tune on a connected, awake controller. |
 | Updates | **Settings → General → Updates** lets you check now or enable automatic checks. You decide when to install. Recheck permissions and the iPad helper after updating. |
 
 ## Build from source

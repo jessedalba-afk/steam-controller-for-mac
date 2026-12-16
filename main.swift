@@ -175,12 +175,16 @@ final class App:NSObject, NSApplicationDelegate, NSWindowDelegate {
     App.fillMenu(menu,target:nil,detail:"Disconnected",battery:nil,recording:nil)
     let resting=menu.items[0].view!.frame.size
     precondition(resting.width > 0 && resting.height > 0)
-    App.fillMenu(menu,target:nil,detail:"iPad  ·  Bluetooth",battery:100,recording:"Recording · press Start + Select to stop")
+    precondition(menu.item(withTag:11)?.isEnabled == false)
+    App.fillMenu(menu,target:nil,detail:"iPad  ·  Bluetooth",battery:100,recording:"Recording · press Start + Select to stop",canFind:true)
     let active=menu.items[0].view!.frame.size
     precondition(active.height > resting.height && active.width == resting.width)
     precondition(menu.item(withTag:9)?.title == "Settings…" && menu.item(withTag:9)?.action != nil)
-    precondition(menu.items.filter { $0.action != nil }.map(\.tag) == [9,10])
-    print("PASS   Status card, recording state, Settings and Quit")
+    precondition(menu.items.filter { $0.action != nil }.map(\.tag) == [11,9,10])
+    precondition(menu.item(withTag:11)?.title == "Find controller" && menu.item(withTag:11)?.isEnabled == true)
+    App.fillMenu(menu,target:nil,detail:"Mac",battery:50,recording:nil,canFind:true,finding:true)
+    precondition(menu.item(withTag:11)?.title == "Stop tune" && menu.item(withTag:11)?.isEnabled == true)
+    print("PASS   Status card, recording state, Find controller, Stop tune, Settings and Quit")
 
     // Process-local overrides keep personal layouts and bindings out of the test.
     let defaults=UserDefaults.standard

@@ -126,6 +126,63 @@ enum PadBridge {
     }
 }
 
+// Reserve a fast pull from the top rim in video mode. All other touches
+// stay with normal scrolling, including strokes that change direction.
+struct PlayerStroke {
+    enum Result {case pass, consume, lower}
+    private var start:CGPoint?
+    private var began=0.0
+    private var last=0.0
+    private var passthrough=false
+    private var used=false
+    mutating func sample(_ p:Pad,at t:Double,newTouch:Bool) -> Result {
+        guard p.held(0x2000000) else {self=PlayerStroke();return .pass}
+        if used {return .consume}
+        guard !passthrough,PageSwipe.eligible(p) else {passthrough=true;return .pass}
+        if newTouch && p.scroll>=0.65 {
+            start=CGPoint(x:p.leftX,y:p.scroll)
+            began=t;last=t
+        }
+        guard let start,t-began<=0.32,t-last<0.09,
+              abs(p.leftX-start.x)<0.23,p.scroll-start.y<0.1 else {
+            passthrough=true;return .pass
+        }
+        last=t
+        guard start.y-p.scroll>=1.0 else {return .consume}
+        used=true
+        return .lower
+    }
+}
+
+// Only start measuring a new stroke after arming and lifting the thumb.
+// Horizontal travel belongs to the carousel. Downward or diagonal motion
+// cannot turn into a dismissal until the next touch.
+struct CardStroke {
+    enum Result {case consume, carousel, dismiss}
+    private var origin:CGPoint?
+    private var horizontal=false
+    private var locked=true
+    private var last=0.0
+    mutating func sample(_ p:Pad,at t:Double) -> Result {
+        guard p.held(0x2000000) else {
+            origin=nil;horizontal=false;locked=false
+            return .carousel
+        }
+        guard !locked,PageSwipe.eligible(p) else {locked=true;return .consume}
+        if horizontal {return .carousel}
+        let pos=CGPoint(x:p.leftX,y:p.scroll)
+        guard let origin else {self.origin=pos;last=t;return .consume}
+        guard t-last<0.09 else {locked=true;return .consume}
+        last=t
+        let dx=abs(pos.x-origin.x),dy=pos.y-origin.y
+        if dx>=0.08 && dx>abs(dy) {horizontal=true;return .carousel}
+        if dy < -0.12 || dx>0.22 {locked=true;return .consume}
+        guard dy>=0.38,dy>2*dx else {return .consume}
+        locked=true
+        return .dismiss
+    }
+}
+
 // Universal Control reports the destination, not the iPad's foreground UI.
 // Only arm after a successful App Switcher command. Never fall through to
 // Command-W or click a random location when a gesture cannot be sent.
@@ -133,13 +190,21 @@ struct CardDismissal {
     private var opened:Double?
     var active:Bool {opened != nil}
     private var distance=0.0
+    private var lastMove:Double?
     enum Tap {case ordinary,wait,drag}
-    mutating func arm(at time:Double) {opened=time;distance=0}
-    mutating func cancel() {opened=nil;distance=0}
+    mutating func arm(at time:Double) {opened=time;distance=0;lastMove=nil}
+    mutating func cancel() {opened=nil;distance=0;lastMove=nil}
+    func settled(at time:Double) -> Bool {
+        guard let lastMove else {return false}
+        return distance>=8 && time-lastMove>=0.32
+    }
     mutating func move(_ frame:PointerReport,at time:Double) {
         guard let start=opened else {return}
         if frame.buttons != 0 {cancel();return}
-        if time-start>0.16 {distance+=hypot(Double(frame.x),Double(frame.y))}
+        if time-start>0.16 && (frame.x != 0 || frame.y != 0) {
+            distance+=hypot(Double(frame.x),Double(frame.y))
+            lastMove=time
+        }
     }
     mutating func tap(at time:Double) -> Tap {
         guard let start=opened else {return .ordinary}
@@ -171,7 +236,7 @@ enum CardSwipe:String,CaseIterable {
     }
 }
 enum PointerGesture {
-    case card,videoUp,videoDown,doubleClick,singleClick
+    case card,videoUp,videoDown,miniPlayer,doubleClick,singleClick
     func perform(method:CardSwipe = .flick,windowed:Bool=false,remote:()->Bool,post:(PointerReport)->Bool,delay:(Double)->Void,
                  wheel:(UInt8)->Bool = {_ in false}) -> Bool {
         guard remote() else {return false}
@@ -206,12 +271,16 @@ enum PointerGesture {
             delay(0.056)
             guard remote(),post(PointerReport(buttons:1)) else {return false}
             delay(0.036)
-        case .videoUp,.videoDown:
-            let sign = self == .videoDown ? 1 : -1
+        case .videoUp,.videoDown,.miniPlayer:
+            let sign = self == .videoUp ? -1 : 1
             delay(0.055)
             // A short flick leaves room above the player. Release before
             // returning so the next gesture starts away from the title bar.
-            let path=windowed ? [2,4,7,11,15,20,25,30]:[2,4,7,11,15,20,25,30,36,42,49,55]
+            // The player needs more travel to collapse than to leave
+            // fullscreen. Keep both gestures inside the window when aimed
+            // at the upper half of the video.
+            let path = self == .miniPlayer ? [2,4,7,11,15,20,25,30,36,42] :
+                windowed ? [2,4,7,11,15,20,25,30]:[2,4,7,11,15,20,25,30,36,42,49,55]
             for amount in path {
                 guard remote(),post(PointerReport(y:amount*sign,buttons:1)) else {return false}
                 delay(0.011)
