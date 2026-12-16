@@ -6,9 +6,9 @@
 
 I’m Jesse Dalba, and this is my first app. I wanted to plug my Mac into the TV, settle into the couch and vibe-code with the same controller I use for games. Every time I needed to edit a prompt, switch tabs or find a file, I had to reach for the keyboard. So I gave each thumb a job. The right one points, the left one scrolls, and when it’s time to type, both get their own cursor. I figured other people would enjoy that too.
 
-![Desktop shows the two trackpads, a guide to the main buttons, Bluetooth status and an Auto keyboard switch.](docs/desktop.png)
+![White Steam Controller diagram. The D-pad moves focus, the left stick and pad scroll, the right stick and pad point, A selects and B backs out.](docs/art/desktop-map.png)
 
-*Open Desktop for a quick reminder of your controls. Screenshots throughout this page use a sample controller connection and battery level.*
+[**All features and button mappings**](docs/Features.md) · [Compare 12 keyboard themes](docs/art/keyboard-themes.png) · [White controller logo](docs/art/controller.png)
 
 ## Get started
 
@@ -31,7 +31,7 @@ You’ll need an **Apple silicon Mac running macOS 14 or later** and the **2026 
 You can skip the walkthrough and reopen it anytime from the controller icon in the menu bar under **Settings… → Setup guide**. If your pointer won’t move, start with the [troubleshooting table](docs/Setup.md#troubleshooting).
 
 <details>
-<summary><strong>See the pairing and input test screens</strong></summary>
+<summary><strong>See pairing, input test and desktop controls</strong></summary>
 
 ![The first of five setup steps shows the pairing buttons, a shortcut to Bluetooth settings and Skip setup.](docs/setup.png)
 
@@ -40,6 +40,10 @@ You can skip the walkthrough and reopen it anytime from the controller icon in t
 ![Input test shows trigger travel, twenty button indicators and separate left and right haptic tests.](docs/test.png)
 
 *Check each button here without sending commands to another app.*
+
+![Desktop shows the two trackpads, a guide to the main buttons, Bluetooth status and an Auto keyboard switch.](docs/desktop.png)
+
+*Open Desktop for a quick reminder of your controls. Screenshots throughout this page use a sample controller connection and battery level.*
 
 </details>
 
@@ -54,10 +58,17 @@ You can skip the walkthrough and reopen it anytime from the controller icon in t
 | Select or go back | A or R4 selects. B or R5 goes back or dismisses. |
 | Move through history | L4 goes forward and L5 goes back in Finder or a browser. LB and RB go back and forward in browsers. |
 | Control a video | Focus the player. Start plays or pauses. Select toggles video fullscreen in supported players. Hold Select for window fullscreen. |
+| Seek or adjust volume | Hold Steam and immediately slide **left or right on the left pad** to rewind or skip ahead. Slide **up or down on the right pad** for Mac volume. |
 | Switch windows or launch tools | Steam opens Mission Control. Hold the **•••** button between the pads for Quick Launch. |
 | Check your mappings | Hold all four rear grips together to see the current button guide. Release to hide it. |
 
 **Try a trip through Finder.** At the bottom of a window, press Down again to reach the bottom Dock. Choose Documents with **A**. Press Up for the first item in a fan or Down for the first item in a grid. Open a folder, then use Left and Right to move between files and the sidebar. Move Up to reach the toolbar, window buttons and menu bar. [More about the Dock and shortcut menus](docs/Setup.md#desktop-controls)
+
+### Open a tool without leaving the couch
+
+![Quick Launch has 20 actions in five rows. Terminal is highlighted between OpenCode and Finder.](docs/art/quick-launch.png)
+
+*Hold **•••** between the trackpads. Move with either stick and press A to open the highlighted tool or B to cancel.* Try **Search** to bring up Spotlight and the controller keyboard together. **Game** hands the controller to a game. **WASD** maps the sticks to keyboard movement and mouse aim.
 
 ## Type, dictate and browse
 
@@ -79,6 +90,10 @@ With **Auto keyboard** on, use the controller to click the browser’s address b
 ![Keyboard settings preview the Standard, Split and Code layouts, with twelve themes including Transparent and OLED Glass.](docs/keyboard.png)
 
 *Try Code for punctuation or OLED Glass to see more of the app underneath. The keyboard uses the caret, field or last click to choose its position.*
+
+![All 12 keyboards in the same layout, from light Frost and Paper through high-contrast and glass styles.](docs/art/keyboard-themes.png)
+
+[Compare the keyboards at full size](docs/art/keyboard-themes.png) · [Typing and editing shortcuts](docs/Features.md#typing)
 
 ![Accessibility includes D-pad typing, dwell selection, full reach on either pad, stick dead zone and key repeat.](docs/access.png)
 
@@ -102,8 +117,9 @@ The controller stays paired to the Mac. First make sure your regular Mac trackpa
 
 - **Navigate.** Point with the right stick or pad and swipe with the left. Adjust iPad speed with Select + Up or Down. Tap the D-pad to move focus. Y moves to the next section. Some YouTube feeds expose a whole group instead of single videos.
 - **Open folders in Files.** Enable Full Keyboard Access. Choose **iPad → A / R4 selects with → Files (⌘O)**. Use LB and RB to switch sections, the D-pad to highlight and A to open. Switch back to Space for general navigation.
-- **Seek in a video.** Focus the player, hold Steam and swipe horizontally on the left pad. On iPad this requires a player that accepts arrow keys.
-- **Watch or dictate.** Aim at a video and tap Select for a fullscreen gesture. With **Video with Dock** and **Space**, aim at the player and tap B or flick down from the top of the left pad. On a channel, hold B until YouTube’s Home icon is highlighted and press A. In a text field, tap **•••** to dictate using the iPad microphone.
+- **Seek in a video.** Focus the player, hold Steam and immediately swipe horizontally on the left pad. On iPad this requires a player that accepts arrow keys.
+- **Change iPad volume.** Hold Steam and slide vertically on the right pad to open Control Center. Release Steam, point at the speaker slider with the right stick and hold RT while moving it up or down.
+- **Watch or dictate.** Aim at a video and tap Select for a fullscreen gesture. With **Video with Dock**, **Space** and **B lowers the YouTube player** enabled, move the right stick or pad inside the video after crossing screens or selecting with A. Tap B or flick down from the top of the left pad to lower the video. On a channel, hold B until YouTube’s Home icon is highlighted and press A. In a text field, tap **•••** to dictate using the iPad microphone.
 - **Manage windows.** In the docked video setup, tap Steam for iPad Home. Hold Steam to show open apps. Aim at a card and flick up on the left pad. To dismiss several, hold Start and pause over each card.
 
 The Mac can’t identify the active iPad app or confirm what happened on screen. Focus order, cursor acceleration, video controls and gestures vary by app. [See alternate controls for Files, video and the App Switcher](docs/Setup.md#practice-on-the-dock-and-in-files).
@@ -129,7 +145,7 @@ The Mac can’t identify the active iPad app or confirm what happened on screen.
 | Pointer and haptics | Tune speed, scrolling, slide feedback and highlight color. Enable two-pad pinch and spread for zoom or swipe both thumbs up for Mission Control. |
 | Sound | Hold Steam and slide vertically on the right pad for Mac volume. Steam + ••• toggles mute. |
 | Screen capture | Tap Start + Select for a screenshot. Hold for 0.8 seconds to record a silent movie. Press both again to stop. For iPad, connect by USB and allow Camera for the tethered display. Find captures in `~/Movies/Steam Controller` on your Mac. |
-| Battery and Find controller | Check the menu bar for connection, charge and recording status. Warnings appear at 15% and 5% when charge is available. **Find controller** in the controller menu plays a short haptic tune on a connected, awake controller. |
+| Battery and Find controller | Click the controller in the menu bar for connection, charge and recording status. Warnings appear at 15% and 5% when charge is available. **Find controller** in the controller menu plays a short haptic tune on a connected, awake controller. |
 | Updates | **Settings → General → Updates** lets you check now or enable automatic checks. You decide when to install. Recheck permissions and the iPad helper after updating. |
 
 ## Build from source
