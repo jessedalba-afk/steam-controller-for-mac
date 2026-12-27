@@ -22,7 +22,7 @@ flag() {
 
 for item in .gitignore README.md SECURITY.md CONTRIBUTING.md Controller.h build.sh \
             {Bindings,ControlsEditor,DockNavigation,Feedback,FocusNavigation,Icon,Input,KeyboardPlacement,Menu,Orbit,PadGesture}.swift \
-            {PadBridge,Sessions,Shake,Capture,Shortcuts,Profiles,SetupWizard,Updates,TextFieldClick,Theme,Views,main}.swift \
+            {PadBridge,GameCapture,GameOutput,SteamLayouts,Sessions,Shake,Capture,Shortcuts,Profiles,SetupWizard,Updates,TextFieldClick,Theme,Views,main}.swift \
             Release/{Artwork.swift,dmg.py,source.sh,feed.sh,sparkle.sh,installer.sh} docs/Setup.md .github/FUNDING.yml \
             docs/{desktop,controls,keyboard,ipad,setup}.png Preview/{build.sh,main.swift} \
             Tests/{run.sh,main.swift,release-check.sh} \

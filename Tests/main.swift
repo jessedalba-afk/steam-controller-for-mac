@@ -14,6 +14,10 @@ func model(_ layer:Layer) -> Orbit {
     // These tests must behave identically after changing settings or profiles.
     o.inputField={nil}
     o.bindings = Bindings()
+    o.gamePadMode = .split
+    o.mapAllControls=false
+    o.allowNativeObelisk=true
+    o.startObeliskController=true
     o.padConfirmation = .space
     o.miniPlayer=false
     o.macDpad = .items
@@ -105,9 +109,22 @@ for side:Feedback.Side in [.left,.right] {
     p = sample(touch)
     feed(26)
     precondition(ticks.count == 3, "Extra vibration on rest, click, lift or retouch")
+    for i in 27...426 {
+        p.leftX = i.isMultiple(of:2) ? 0.021 : -0.021
+        p.px = p.leftX
+        feed(i)
+    }
+    p.leftX = 0.87; p.px = p.leftX; feed(427)
+    p.leftX = 0; p.px = 0; feed(428)
+    p.bits |= click; feed(429)
+    p.bits &= ~click; feed(430)
+    p.leftX = 0.2; p.px = p.leftX; feed(431); feed(438)
+    precondition(ticks.count == 3,"Jitter, jump or click recoil caused phantom vibration")
+    p.leftX = 0.30; p.px = p.leftX; feed(439)
+    precondition(ticks == [side,side,side,side],"Real swipe failed after release")
     precondition(Feedback.message(side,click:false,strength:0.95) == [0x82,side.rawValue,1,0])
 }
-print("PASS   Left and right slide feedback, idle, click suppression and lift")
+print("PASS   Left and right slide feedback, jitter, packet jumps, click recoil, lift and recovery")
 
 var motion = SurfaceMotion()
 var pad = sample(0x200000)
@@ -1146,7 +1163,7 @@ do {
     for mask in [64,pair,pair,16384,0,16384,pair,64,0] {o.input(sample(mask))}
     o.input(sample(pair));t+=0.81;o.input(sample(pair));o.input(sample(pair));o.input(Pad())
     o.input(sample(pair|2));t+=1.01;o.input(sample(pair|2));o.input(sample(2));o.input(Pad())
-    precondition(commands == [.screenshot,.screenshot,.startRecording,.game])
+    precondition(commands == [.screenshot,.screenshot,.startRecording] && o.layer == .desk)
     commands=[]
     for mask in [65536,65552,65552,16,0] {o.input(sample(mask))}
     for touch in [0x200000,0x2000000] {
@@ -1299,12 +1316,12 @@ do {
     var sent=[CGKeyCode]()
     o.sendArrow={sent.append($0)}
     var stick=Pad();stick.ry = -0.9;o.input(stick);o.input(Pad())
-    precondition(sent==[125])
+    precondition(sent.isEmpty)
     var enters=0
     o.enterKey={enters+=1}
     tap(o,o.menuMask)
     precondition(enters==1 && o.layer == .desk && o.addressBrowser==nil)
-    print("PASS   Address keyboard site choices, browser suggestions, Start and dismissal")
+    print("PASS   Address keyboard site choices, no stick arrow leakage, Start and dismissal")
 }
 
 do {
@@ -1535,4 +1552,713 @@ do {
         else {precondition(commands == [.seek(true),.seek(true),.seek(false)] && keys.isEmpty)}
     }
     print("PASS   Steam + horizontal left pad seeks both ways without volume, Home or Mission Control")
+}
+
+// 0.0.2 uses a virtual clock. Never post real game inputs from regression tests.
+do {
+    func host(_ path:String, _ id:String="", _ name:String="", _ title:String="", _ parents:[String]=[]) -> GameHost? {
+        GameHost.classify(path:path,id:id,name:name,parents:parents,title:title,category:"")
+    }
+    precondition(host("/Steam/steamapps/common/Foo/Foo.app/Contents/MacOS/Foo") == .steam)
+    precondition(host("/Apps/Steam.app/Contents/MacOS/steam_osx","com.valvesoftware.steam")==nil)
+    precondition(host("/Games/SteamHelper","com.valvesoftware.steam.helper","Steam Helper","",["steam_osx"])==nil)
+    precondition(host("/tmp/obelisk-apps/Hood-Warfare-2/Hood Warfare 2.app/Contents/MacOS/wine") == .obelisk)
+    precondition(host("/Applications/Obelisk.app/Contents/MacOS/Obelisk","com.zagrios.obelisk") == nil)
+    precondition(host("/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine64") == .crossover)
+    precondition(host("/Applications/CrossOver.app/Contents/MacOS/CrossOver") == nil)
+    precondition(host("/bin/java","","Java","Minecraft 1.21") == .minecraft)
+    precondition(host("/bin/java","","Java","Java Preferences") == nil)
+    precondition(host("/UnrealEditor.app/Contents/MacOS/UnrealEditor") == .unreal)
+    precondition(host("/Chrome","com.google.Chrome") == .browser)
+    precondition(host("/Finder","com.apple.finder")==nil)
+    var gate=GameSwitch()
+    func play(_ t:Double,_ hidden:Bool,_ h:GameHost? = .browser,_ editing:Bool=false, _ pie:Bool=false) -> Bool {
+        gate.wantsPlay(at:t,hidden:hidden,host:h,editorPlaying:pie,text:editing,enabled:true)
+    }
+    precondition(!play(0,true) && !play(0.1,true))
+    gate.clicked(at:0.15)
+    precondition(!play(0.16,true,.browser,true))
+    gate.clicked(at:1)
+    precondition(!play(1,true) && play(1.09,true))
+    gate.escape()
+    precondition(!play(2,true) && !play(2.09,true))
+    gate.clicked(at:2.1)
+    precondition(play(2.2,true) && play(2.25,false) && !play(2.7,false))
+    precondition(play(3,false,.unreal,false,true))
+    gate.escape()
+    precondition(!play(3.2,false,.unreal,false,true))
+    gate.clicked(at:3.4)
+    precondition(play(3.5,false,.unreal,false,true))
+    precondition(!play(3.55,false,nil))
+    print("PASS   Steam, Obelisk, CrossOver, Java, Unreal and browser focus, capture and click re-entry")
+}
+do {
+    let o=model(.play)
+    var escapes=[CGKeyCode](), callbacks=0,missions=0
+    o.editorKey={c,_ in escapes.append(c)}
+    o.onGameEscape={callbacks+=1}
+    o.mission={missions+=1}
+    tap(o,16)
+    precondition(o.gameMic && o.heldKeys==[17])
+    tap(o,16)
+    precondition(!o.gameMic && o.heldKeys.isEmpty)
+    tap(o,16)
+    var thumb=sample(0x200000 | 0x2000000)
+    thumb.scroll=0.9;thumb.px=0.8
+    o.input(thumb)
+    precondition(o.heldKeys==[13,17] && o.pad.rx>0.6)
+    o.input(Pad())
+    precondition(o.pad.rx==0 && o.heldKeys==[17])
+    tap(o,65536)
+    precondition(o.layer == .desk && !o.gameMic && o.heldKeys.isEmpty && missions==0 && callbacks==1 && escapes==[53])
+    o.layer = .play;o.context = .pie
+    tap(o,65536)
+    precondition(escapes==[53,122] && o.layer == .desk && callbacks==2)
+    o.layer = .play;o.context = .pie
+    o.transition(.editor)
+    precondition(o.layer == .desk)
+    let m=model(.play)
+    m.gameHost = .minecraft
+    tap(m,16)
+    precondition(!m.gameMic && m.heldKeys.isEmpty)
+    m.input(sample(4))
+    precondition(m.heldKeys==[14])
+    m.endGameFocus()
+    precondition(m.heldKeys.isEmpty && m.layer == .desk)
+    print("PASS   One Steam press, no Mission Control leak, mic latch and cleanup, pad recentering, Minecraft and PIE")
+}
+do {
+    var motion=SurfaceMotion()
+    var p=sample(0x200000)
+    _=motion.delta(p,at:1,speed:1)
+    p.bits |= 0x400000
+    for i in 0...9 {
+        p.px=Double(i)*0.005
+        precondition(motion.delta(p,at:1.01+Double(i)*0.01,speed:1) == .zero)
+    }
+    p.px=0.060; _=motion.delta(p,at:1.12,speed:1)
+    p.px=0.30; precondition(motion.delta(p,at:1.13,speed:1).x>0)
+    p.bits=0x200000; p.px=0.22
+    precondition(motion.delta(p,at:1.14,speed:1) == .zero)
+    p.px=0.17
+    precondition(motion.delta(p,at:1.16,speed:1).x < 0)
+    print("PASS   Original right trackpad drag threshold and immediate movement after release")
+}
+do {
+    var packet=[UInt8](repeating:0,count:54)
+    packet[0]=0x45;packet[4]=0x20;packet[25]=64;packet[35]=64
+    let still=packet.withUnsafeBufferPointer {Pad($0)!}
+    let shake=packet.withUnsafeBufferPointer {Pad($0,readMotion:true)!}
+    precondition(still.acceleration==nil && shake.acceleration?.x==1)
+    precondition(still.px==0.5 && still.px==shake.px && still.bits==shake.bits)
+    print("PASS   Motion off discards sensor samples without changing touch data")
+}
+do {
+    let base=XboxReport.encode(Pad())
+    precondition(base.count==17 && base[0]==1 && base[2]==128 && base[13]==0 && base[14]==0)
+    var p=sample(1|4|65536|8192|2048|Physical.rightPad.bit)
+    p.lt=32767;p.rt=16384;p.rx=1;p.ly=1
+    let r=XboxReport.encode(p.gameAxes(dead:0.17))
+    precondition(r[3]==0 && r[4]==0 && r[5]==255 && r[6]==255 && r[9]==255 && r[10]==3 && r[12]==2)
+    precondition(r[13]==2 && r[14]==9 && r[15]==64)
+    precondition(XboxReport.encode(sample(65536))==base)
+    precondition(Set(GameKey.allCases.map{$0.code}).count==GameKey.allCases.count)
+    print("PASS   Xbox sticks, trigger ranges, hat, face buttons, click and reserved Guide")
+}
+do {
+    let template=#"""
+    "controller_mappings" {
+      "group" {"id" "1" "inputs" {
+       "button_a" {"activators" {"Full_Press" {"bindings" {"binding" "key_press SPACE"}}}}
+       "button_b" {"activators" {"Full_Press" {"bindings" {"binding" "key_press E, Use"}}}}
+       "button_y" {"activators" {"Full_Press" {"bindings" {"binding" "key_press R"}}}}
+       "button_x" {"activators" {"Full_Press" {"bindings" {"binding" "controller_action SHOW_KEYBOARD"}}}}
+      }}
+      "preset" {"group_source_bindings" {"1" "button_diamond active"}}
+    }
+    """#
+    let steam=SteamLayout.parse(template,name:"Steam test")!
+    precondition(steam.map == [.a:.space,.b:.E,.y:.R])
+    precondition(SteamLayout.parse(template.replacingOccurrences(of:" active",with:" inactive"),name:"disabled")==nil)
+    precondition(SteamLayout.parse(String(template.dropLast()),name:"truncated")==nil)
+    let o=model(.play)
+    o.readLayouts=true;o.steamLayout=steam
+    o.rebind(.b,to:.gameKey(.J),in:.game)
+    o.input(Pad());o.input(sample(2));precondition(o.heldKeys==[38])
+    o.input(Pad());precondition(o.heldKeys.isEmpty)
+    o.input(sample(8));precondition(o.heldKeys==[15])
+    o.release();precondition(o.heldKeys.isEmpty && !o.xboxCandidate)
+    if ProcessInfo.processInfo.environment["CHECK_LOCAL_LAYOUTS"]=="1" {
+        let local=SteamLayout.template()!
+        precondition(local.map[.a] == .space)
+        print("PASS   Live Valve template",local.map.count,"keys")
+        if let layout=SteamLayout.downloaded(appID:"252490") {print("PASS   Local Steam game layout",layout.map.count,"keys")}
+        let testPath=SteamLayout.steam.appendingPathComponent("steamapps/common/Counter-Strike Global Offensive/game").path
+        print("Local Steam manifest",SteamLayout.appID(path:testPath,name:"") ?? "unavailable")
+    }
+    print("PASS   Local mapping takes priority, safe Steam layout subset and invalid layout rejection")
+}
+do {
+    for layer:Layer in [.desk,.board] {
+        let o=model(layer)
+        o.scrollSpeed=1;o.reverseScroll=false;o.dead=0.17
+        var arrows=[CGKeyCode](),wheels=[Double]()
+        o.sendArrow={arrows.append($0)}
+        o.sendScroll={vertical,horizontal in precondition(horizontal==0);wheels.append(vertical)}
+        var analog=Pad();analog.ly=1;analog.lx=0.2
+        let row=o.row
+        for _ in 0..<60 {o.input(analog);o.scrollStick(at:now()+1)}
+        precondition(wheels.count==60 && wheels.allSatisfy{$0>0} && arrows.isEmpty && o.direction==0 && o.row==row)
+        o.input(Pad())
+        analog=Pad();analog.ry=1;o.input(analog);o.input(Pad())
+        precondition(arrows.isEmpty)
+        tap(o,Physical.up.bit)
+        if layer == .desk {precondition(arrows==[126])} else {precondition(o.row != row)}
+    }
+    print("PASS   Left stick scrolls, D-pad navigates, sticks never send chat history arrows")
+}
+do {
+    var wheel=DesktopWheel()
+    var t=0.0
+    func step(_ y:Double,_ bits:Int=0x2000000) -> Double {
+        var p=sample(bits);p.scroll=y;t+=0.01
+        return wheel.sample(p,at:t,speed:1)
+    }
+    for i in 0..<30 {precondition(step(sin(Double(i))*0.006)==0)}
+    precondition(step(0.04)>0 && step(0.035)==0 && step(0.02)==0 && step(-0.02)<0)
+    precondition(step(0.3,0x6000000)==0 && step(0.4)==0)
+    t+=0.1
+    precondition(step(0.7)==0 && step(-0.2)==0 && step(-0.7) == -70)
+    precondition(step(0,0)==0 && step(0.7)==0)
+    print("PASS   Trackpad jitter, reversal, pressure, lift, packet gap and peak scroll limit")
+}
+do {
+    let rules=SteamDesktopGuard.match
+    precondition(rules.count==2 && Set(rules.compactMap{$0["ProductID"] as? Int})==[0x1146,0x1147])
+    precondition(rules.allSatisfy { $0["VendorID"] as? Int == 0x28de && $0["Transport"] as? String=="Virtual" })
+    for i in 0..<64 {
+        let result=SteamDesktopGuard.wanted(priority:i&1>0,permitted:i&2>0,receiving:i&4>0,native:i&8>0,remote:i&16>0,exclusive:i&32>0)
+        precondition(result == (i==7))
+    }
+    print("PASS   Priority restricts only Valve virtual desktop outputs. Native and iPad paths stay open.")
+}
+do {
+    let o=model(.desk)
+    o.disabledGames=[]
+    for host:GameHost in [.obelisk,.crossover,.minecraft,.other] {
+        o.gameSwitch(host).wrappedValue=false
+        precondition(!o.gameEnabled(host))
+        for other:GameHost in [.obelisk,.crossover,.minecraft,.other] where other != host {
+            precondition(o.gameEnabled(other))
+        }
+        o.gameSwitch(host).wrappedValue=true
+        o.gameHost=host
+        o.transition(.captured)
+        precondition(o.layer == .play)
+        o.transition(.outside)
+        precondition(o.layer == .desk)
+    }
+    print("PASS   Independent game switches and mapped routing for each launcher")
+}
+
+do {
+    // Compare physical stick and pad paths through the same Xbox report encoder.
+    var cases=0
+    for i in -10...10 {
+        for j in -10...10 where i*i+j*j<=100 {
+            let x=Double(i)/10, y=Double(j)/10
+            var stick=Pad();stick.lx=x;stick.ly=y;stick.rx=y;stick.ry=x
+            var pads=sample(0x2200000)
+            pads.leftX=x;pads.scroll=y;pads.px=y;pads.py=x
+            precondition(XboxReport.encode(stick)==XboxReport.encode(pads.gameAxes(dead:0)))
+            precondition(XboxReport.encode(pads.gameAxes(dead:0)).count==17)
+            for dead in [0.06,0.17,0.4] {
+                precondition(XboxReport.encode(stick.gameAxes(dead:dead))==XboxReport.encode(pads.gameAxes(dead:dead)))
+            }
+            pads.bits=0
+            precondition(XboxReport.encode(pads.gameAxes(dead:0.17))==XboxReport.encode(Pad()))
+            cases += 1
+        }
+    }
+    var idle=Pad()
+    idle.lx = -0.01;idle.ly = -0.06;idle.rx=0.01;idle.ry=0.06
+    precondition(XboxReport.encode(idle.gameAxes(dead:0.17))==XboxReport.encode(Pad()))
+    precondition(cases==317)
+    print("PASS   317 paired stick/trackpad positions at four dead zones, idle drift and lift-to-neutral")
+    for (button,position) in [(Physical.a,0),(.b,1),(.x,3),(.y,4),(.lb,6),(.rb,7),(.select,10),(.start,11),(.l3,13),(.r3,14),(.leftPad,13),(.rightPad,14)] {
+        let bytes=XboxReport.encode(sample(button.bit).gameAxes(dead:0.17))
+        let flags=Int(bytes[14]) | (Int(bytes[15])<<8)
+        precondition(flags==1<<position)
+    }
+    for i in 0...1023 {
+        var p=Pad();p.lt=i*32;p.rt=(1023-i)*32
+        let bytes=XboxReport.encode(p)
+        precondition(Int(bytes[9])+Int(bytes[10])*256==i && Int(bytes[11])+Int(bytes[12])*256==1023-i)
+    }
+    print("PASS   Xbox button positions, pad clicks and all 1024 values of each trigger")
+}
+
+do {
+    let leftTouch=0x2000000, rightTouch=0x200000
+    var p=sample(leftTouch)
+    p.scroll=0.6
+    p.lx = -0.6
+    p.rx=0.6
+    let split=p.gameAxes(dead:0.2)
+    precondition(split.lx==0 && abs(split.ly-0.5)<1e-9 && abs(split.rx-0.5)<1e-9)
+    let shared=p.gameAxes(dead:0.2,mode:.bothRight)
+    precondition(abs(shared.lx+0.5)<1e-9 && shared.ly==0 && shared.rx==0 && abs(shared.ry-0.5)<1e-9)
+    let supplement=p.gamePadsOnly(dead:0.2,mode:.bothRight)
+    precondition(supplement.lx==0 && supplement.ly==0 && supplement.rx==0 && supplement.ry==shared.ry)
+    p.leftX=1
+    p.scroll=1
+    let diagonal=p.gameAxes(dead:0.2,mode:.bothRight)
+    precondition(abs(hypot(diagonal.rx,diagonal.ry)-1)<1e-9 && diagonal.rx==diagonal.ry)
+    p.bits |= rightTouch
+    p.px = -1
+    let right=p.gameAxes(dead:0.2,mode:.bothRight)
+    precondition(right.rx == -1 && right.ry==0 && right.lx==shared.lx)
+    p.px=0
+    precondition(p.gameAxes(dead:0.2,mode:.bothRight).rx==0)
+    p.bits=leftTouch
+    precondition(p.gameAxes(dead:0.2,mode:.bothRight).rx==diagonal.rx)
+    p.bits=0
+    let lifted=p.gameAxes(dead:0.2,mode:.bothRight)
+    precondition(lifted.lx==shared.lx && lifted.rx==split.rx && lifted.ry==0)
+    let click=sample(Physical.leftPad.bit)
+    let mapped=click.gameAxes(dead:0.2,mode:.bothRight)
+    precondition(mapped.held(Physical.r3.bit) && !mapped.held(Physical.l3.bit))
+    precondition(XboxReport.encode(mapped)==XboxReport.encode(sample(Physical.r3.bit)))
+    print("PASS   Pad layouts preserve analog travel, right pad priority, physical stick handoff and R3 clicks")
+}
+
+do {
+    for native in [false,true] {
+        for mode:GamePadMode in [.split,.bothRight] {
+            let o=model(.desk)
+            o.dead=0.2
+            o.gamePadMode=mode
+            o.padSupplement=true
+            o.gameHost = .obelisk
+            o.disabledGames=[]
+            o.transition(native ? .obelisk:.captured)
+            o.input(Pad())
+            precondition(o.layer == (native ? .steam:.play))
+            var p=sample(0x2000000)
+            p.scroll=1
+            for _ in 0..<600 {
+                o.input(p)
+                if mode == .split {
+                    precondition(o.pad.ly==1 && o.pad.ry==0 && o.heldKeys==[13])
+                } else {
+                    precondition(o.pad.ly==0 && o.pad.ry==1 && o.heldKeys.isEmpty)
+                }
+            }
+            p.scroll=0.1
+            o.input(p)
+            precondition(o.pad.ly==0 && o.pad.ry==0 && o.heldKeys.isEmpty)
+            p.scroll=1
+            p.bits |= Physical.leftPad.bit
+            o.input(p)
+            let held:Set<UInt16> = mode == .split ? [13,56]:[8]
+            precondition(o.heldKeys==held)
+            p.bits=0
+            o.input(p)
+            precondition(o.pad.ly==0 && o.pad.ry==0 && o.heldKeys.isEmpty)
+            p.bits=0x200000
+            p.px = -1
+            o.input(p)
+            precondition(o.pad.rx == -1 && o.pad.ly==0 && o.heldKeys.isEmpty)
+            o.input(Pad())
+            precondition(o.pad.rx==0 && o.heldKeys.isEmpty)
+        }
+    }
+    print("PASS   Mapped and captured Obelisk pads maintain a held direction and release on center or lift")
+}
+
+do {
+    var p=sample(0x2200000)
+    p.lx=1;p.ry = -1
+    precondition(SteamDesktopGuard.safeToReserve(p,swallowingSteam:false))
+    precondition(!SteamDesktopGuard.safeToReserve(p,swallowingSteam:true))
+    for b in Physical.allCases where b.bit != 0 {
+        precondition(!SteamDesktopGuard.safeToReserve(sample(b.bit),swallowingSteam:false))
+    }
+    p.rt=4000
+    precondition(!SteamDesktopGuard.safeToReserve(p,swallowingSteam:false))
+    print("PASS   Reserve with resting thumbs, wait for real presses, Guide and triggers")
+}
+do {
+    let o=model(.desk)
+    o.disabledGames=[]; o.preferXbox=true; o.allowNativeObelisk=true; o.allowNativeSteam=true
+    o.readLayouts=true
+    o.steamLayout=SteamLayout(name:"Valve WASD",map:[:])
+    precondition(o.nativeRoute(for:.obelisk) == .obelisk)
+    if o.steamAuto {precondition(o.nativeRoute(for:.steam) == .steam)}
+    for h:GameHost in [.crossover,.minecraft,.browser,.other,.unreal] {precondition(o.nativeRoute(for:h)==nil)}
+    o.allowNativeObelisk=false
+    precondition(o.nativeRoute(for:.obelisk)==nil)
+    o.allowNativeObelisk=true
+    o.steamLayout=SteamLayout(name:"Steam 5155360",map:[.x:.R])
+    precondition(o.nativeRoute(for:.obelisk)==nil)
+    o.steamLayout=nil
+    o.bindings.set(.gameKey(.F),for:.a,in:.game)
+    precondition(o.nativeRoute(for:.obelisk)==nil && o.nativeRoute(for:.steam)==nil)
+    o.bindings.reset(.game)
+    o.preferXbox=false
+    precondition(o.nativeRoute(for:.obelisk)==nil)
+    print("PASS   Host handoff honors app overrides, specific layouts and fallback options")
+}
+do {
+    let o=model(.desk)
+    o.dead=0.17;o.gameHost = .obelisk;o.disabledGames=[];o.padSupplement=true
+    o.transition(.obelisk)
+    precondition(o.layer == .steam && o.obeliskPads)
+    o.input(Pad())
+    var p=sample(Physical.a.bit | Physical.rb.bit | Physical.up.bit)
+    p.lx=1;p.ry=1;p.lt=32767;p.rt=32767
+    o.input(p)
+    precondition(o.heldKeys.isEmpty && !o.left && !o.right && o.pad.lx==0 && o.pad.ry==0)
+    p.bits |= 0x2200000;p.px=0.8;p.scroll=0.9
+    o.input(p)
+    precondition(o.heldKeys==[13] && o.pad.rx>0.65 && o.pad.ry==0)
+    p.bits |= Physical.center.bit
+    o.input(p);o.input(p)
+    precondition(o.heldKeys==[13,17])
+    o.input(Pad())
+    precondition(o.heldKeys==[17] && o.pad.rx==0 && o.pad.ly==0)
+    o.input(sample(Physical.leftPad.bit | Physical.rightPad.bit))
+    precondition(o.heldKeys==[17,56,8])
+    var events=[CGKeyCode]()
+    o.editorKey={key,_ in events.append(key)}
+    o.input(sample(65536));o.input(sample(65536));o.input(Pad())
+    precondition(events==[53] && o.heldKeys.isEmpty && !o.gameMic && o.layer == .desk)
+    o.transition(.obelisk);o.input(Pad());o.input(p)
+    o.transition(.outside)
+    precondition(o.layer == .desk && o.heldKeys.isEmpty && !o.gameMic)
+    print("PASS   Obelisk suppresses duplicate controls, supplements both pads, releases on one Escape and exit")
+}
+
+do {
+    let folder=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let fm=FileManager.default
+    try! fm.createDirectory(at:folder,withIntermediateDirectories:false)
+    defer {try? fm.removeItem(at:folder)}
+    func create(_ name:String) {
+        precondition(fm.createFile(atPath:folder.appendingPathComponent(name).path,contents:Data()))
+    }
+    func marker()->String {"launch-5155360-" + UUID().uuidString + ".json"}
+    create(marker())
+    var notifications=0
+    let monitor=ObeliskLaunchMonitor(folder:folder) {notifications+=1}
+    monitor.start()
+    create("wine-5155360.log")
+    create("launch-invalid.json")
+    RunLoop.main.run(until:Date(timeIntervalSinceNow:0.08))
+    precondition(notifications==0)
+    create(marker())
+    RunLoop.main.run(until:Date(timeIntervalSinceNow:0.15))
+    precondition(notifications==1)
+    monitor.stop()
+    create(marker())
+    RunLoop.main.run(until:Date(timeIntervalSinceNow:0.08))
+    precondition(notifications==1)
+    print("PASS   Only a fresh Obelisk launch marker releases a controller before the game window appears")
+}
+
+do {
+    let buttons:[Physical]=[.l4,.l5,.r4,.r5,.start,.select]
+    let mask=buttons.reduce(0){$0 | $1.bit}
+    precondition(mask == 0x641c0)
+    var count=0
+    func exercise(_ order:[Physical],_ rest:[Physical]) {
+        if !rest.isEmpty {
+            for key in rest {exercise(order+[key],rest.filter{$0 != key})}
+            return
+        }
+        var filter=ControllerSwitchChord(), bits=0
+        for key in order {
+            bits |= key.bit
+            precondition(filter.sample(sample(bits)) == (bits==mask ? .toggle:.pass))
+        }
+        for _ in 0..<8 {precondition(filter.sample(sample(bits)) == .consume)}
+        for key in order {
+            bits &= ~key.bit
+            precondition(filter.sample(sample(bits)) == .consume)
+        }
+        precondition(filter.sample(Pad()) == .pass && filter.sample(sample(mask)) == .toggle)
+        count+=1
+    }
+    exercise([],buttons)
+    precondition(count==720)
+    print("PASS   All 720 six-button press orders, hold, release and rearm")
+    for swap in [false,true] {
+        let o=model(.desk)
+        o.swapMenu=swap
+        o.preferXbox=swap
+        o.automaticGames=false
+        o.priorityInput=true
+        o.disabledGames=[]
+        o.padSupplement=true
+        precondition(o.prepareObelisk)
+        o.foregroundGame = .obelisk
+        var t=12.0
+        o.shortcutTime={t}
+        o.testCommand={c in if case .help = c {return};preconditionFailure("Unexpected command")}
+        o.testCapture={_,_ in preconditionFailure("Unexpected capture")}
+        o.media={preconditionFailure("Unexpected media")}
+        o.fullScreen={_ in preconditionFailure("Unexpected fullscreen")}
+        o.historyKey={_,_ in preconditionFailure("Unexpected history")}
+        o.mouseButton={_,_ in preconditionFailure("Unexpected click")}
+        var escapes=[CGKeyCode]()
+        o.editorKey={key,_ in escapes.append(key)}
+        let rear=ControllerChords.rear
+        for m in [128,384,rear,rear|64,mask,mask,mask,0x4040,64,0] {
+            t+=0.012;o.input(sample(m))
+        }
+        precondition(o.layer == .steam && o.manualGame && !o.blocked && !o.xboxCandidate && o.heldKeys.isEmpty)
+        precondition(o.hardwareSwitches==1 && !o.hid.ready && o.switchButtons==0)
+        var game=sample(Physical.a.bit | Physical.lb.bit | Physical.right.bit)
+        game.lx=1;game.ry=1;game.rt=32767;game.lt=32767;o.input(game)
+        precondition(o.heldKeys.isEmpty && !o.left && !o.right)
+        var pads=sample(0x2200000);pads.scroll=1;pads.px=1;o.input(pads)
+        precondition(!o.obeliskPads && o.heldKeys.isEmpty)
+        o.updateManualHost(.obelisk,captured:true)
+        o.input(game)
+        precondition(o.heldKeys.isEmpty && !o.left && !o.right && o.pad.ry==0)
+        o.input(pads)
+        precondition(o.heldKeys==[13] && o.pad.rx==1)
+        o.updateManualHost(.obelisk,captured:false)
+        precondition(o.heldKeys.isEmpty && o.pad.rx==0)
+        o.padSupplement=false
+        o.updateManualHost(.obelisk,captured:true)
+        o.input(pads)
+        precondition(o.heldKeys.isEmpty && !o.obeliskPads)
+        o.input(Pad());tap(o,16)
+        precondition(o.heldKeys==[17])
+        o.gameFocusChanged()
+        precondition(o.heldKeys.isEmpty && !o.gameMic && o.layer == .steam)
+        o.updateManualHost(.steam,captured:true)
+        o.input(Pad());o.input(game);o.input(pads)
+        precondition(o.heldKeys.isEmpty && !o.obeliskPads && !o.left && !o.right)
+        o.input(Pad())
+        for m in [64,0x4040,0x4040|128,mask,mask,rear,128,0] {
+            t+=0.012;o.input(sample(m))
+            precondition(o.heldKeys.isEmpty)
+        }
+        precondition(o.layer == .desk && !o.blocked && escapes.isEmpty)
+        tap(o,mask)
+        precondition(o.layer == .steam && o.hardwareSwitches==3)
+        tap(o,65536)
+        precondition(o.layer == .desk && o.resumeManualAfterClick && escapes==[53])
+        tap(o,mask);tap(o,mask)
+        precondition(o.layer == .desk && !o.resumeManualAfterClick)
+    }
+    print("PASS   Six-button mode holds across focus changes and releases mic, movement and capture cleanly")
+}
+do {
+    var shortcuts=ControllerChords()
+    var finger=sample(65536|0x200000)
+    func gesture(_ p:Pad,_ t:Double)->ControllerCommand? {
+        shortcuts.sample(p,at:t,game:false,recording:false,desktop:true)
+    }
+    precondition(gesture(finger,1)==nil)
+    finger.py=0.23
+    precondition(gesture(finger,1.05) == .volume(2))
+    finger.bits=0x200000
+    precondition(gesture(finger,1.1)==nil && !shortcuts.active)
+    var buffer=GameSwitchBuffer()
+    precondition(buffer.filter(sample(65),at:0).1.bits==1)
+    precondition(buffer.filter(sample(1),at:0.05).0==64)
+    precondition(buffer.filter(sample(0),at:0.06).0==0)
+    precondition(buffer.filter(sample(128),at:1).1.bits==0)
+    precondition(buffer.filter(sample(128),at:1.15).1.bits==128)
+    precondition(buffer.filter(Pad(),at:1.17).0==0)
+    print("PASS   Resting touch cannot lock desktop shortcuts and ordinary quick menu taps survive")
+}
+
+do {
+    for report in [UInt8(0x42),0x45] {
+        let o=model(.desk)
+        var bytes=[UInt8](repeating:0,count:54)
+        bytes[0]=report
+        // Real report byte order. Include grip sensors and a resting thumb.
+        bytes[2]=0xc0;bytes[3]=0x41;bytes[4]=0x26;bytes[5]=0x30
+        func feed() {bytes.withUnsafeBufferPointer {o.input(Pad($0)!)}}
+        feed();feed()
+        precondition(o.layer == .steam && o.hardwareSwitches==1 && o.switchButtons==0x641c0)
+        bytes[2]=0;bytes[3]=0;bytes[4]=0x20
+        feed();feed()
+        precondition(!o.blocked && o.switchButtons==0 && o.heldKeys.isEmpty)
+        bytes[2]=0xc0;bytes[3]=0x41;bytes[4]=0x26
+        feed();feed()
+        precondition(o.layer == .desk && o.hardwareSwitches==2)
+    }
+    print("PASS   Raw BLE and USB reports switch to native even with grip and pad touch sensors active")
+}
+do {
+    var surface=SurfaceMotion()
+    var p=sample(0x200000)
+    var t=1.0
+    func step(_ x:Double)->Double {t+=0.015;p.px=x;return surface.delta(p,at:t,speed:1).x}
+    precondition(step(0.30)==0 && step(0)==0 && step(0.31)==0)
+    precondition(step(0.8)==0 && step(0.76)<0 && step(0.86)==72)
+    precondition(abs(step(0.60))<=116)
+    let h=Feedback()
+    var ticks=0
+    for (x,y) in [(0.0,0.0),(0.04,0.0),(0.04,0.04)] {
+        p.px=x;p.py=y;t+=0.015;h.slide(p,at:t){_ in ticks+=1}
+    }
+    precondition(ticks==1 && Feedback.message(.right,click:true,strength:0.95)==[0x82,1,2,6])
+    print("PASS   Coordinate reset, sudden jump, normal gain, curved swipe and original click pulse")
+}
+
+do {
+    let hints=ObeliskControllerSession.settings
+    let filtered=hints["SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT"]?.split(separator:",").map(String.init) ?? []
+    precondition(Set(filtered)==["0x28de/0x1302","0x28de/0x1303"])
+    precondition(hints["SDL_JOYSTICK_HIDAPI_STEAM"]=="1" && hints.count==2)
+    precondition(ObeliskControllerSession.canStart(["com.valvesoftware.steam"]))
+    precondition(!ObeliskControllerSession.canStart(["com.zagrios.obelisk"]))
+    precondition(!ObeliskControllerSession.canStart(["com.zagrios.obelisk.game.Hood-Warfare-2"]))
+    print("PASS   Obelisk player-one request is scoped to Valve hardware and requires a fresh launch")
+}
+
+do {
+    precondition(GameReading.target(vendor:0x28de,product:0x1303)==0)
+    precondition(GameReading.target(vendor:0x045e,product:0x0b22)==1)
+    precondition(GameReading.target(vendor:0x045e,product:0x028e)==nil)
+    precondition(GameReading.target(vendor:0x045e,product:0x0b13)==nil)
+    var r=GameReading()
+    for i in 0..<6 {r.axis(i,raw:i.isMultiple(of:2) ? -32768:32767)}
+    precondition(r.axes == [-1,-1,-1,-1,0,1] && r.moved==0x2f)
+    r.axis(4,raw:32767);r.buttons=0x4011;r.touches=3;r.finish()
+    r.buttons=0;r.touches=0;r.finish()
+    precondition(r.moved==63 && r.seen==0x4011 && r.touchHistory==3)
+    print("PASS   Game reader isolates physical Xbox, normalizes all axes and remembers short presses")
+}
+
+do {
+    for layer:Layer in [.steam,.play] {
+        for mode:GamePadMode in [.split,.bothRight] {
+            let o=model(layer)
+            o.texture=true;o.strength=0.95
+            o.gamePadMode=mode
+            var t=10.0
+            o.shortcutTime={t}
+            var ticks=[Feedback.Side](),clicks=[Feedback.Side]()
+            o.testPadFeedback={side,click in
+                if click {clicks.append(side)} else {ticks.append(side)}
+            }
+            func feed(_ p:Pad) {t+=0.015;o.input(p)}
+            feed(Pad())
+            for side:Feedback.Side in [.left,.right] {
+                var p=sample(side == .left ? 0x2000000:0x200000)
+                feed(p)
+                for i in 1...8 {
+                    p.leftX=Double(i)*0.02;p.px=p.leftX;feed(p)
+                }
+                let before=ticks.count
+                precondition(before>0 && ticks.last==side)
+                for _ in 0..<360 {feed(p)}
+                precondition(ticks.count==before)
+                p.bits |= side == .left ? Physical.leftPad.bit:Physical.rightPad.bit
+                for _ in 0..<12 {feed(p)}
+                feed(Pad())
+                precondition(clicks.last==side && ticks.count==before)
+            }
+            precondition(ticks==[.left,.left,.right,.right] && clicks==[.left,.right])
+            precondition(o.gameTouchSeen==3 && o.gamePadClicks==2 && o.gamePadTicks==4)
+            o.texture=false
+            var silent=sample(0x200000)
+            for i in 0...30 {silent.px=Double(i)*0.02;feed(silent)}
+            precondition(ticks.count==4)
+            o.strength=0;feed(Pad());feed(sample(0x400000));feed(Pad())
+            precondition(clicks.count==2)
+        }
+    }
+    print("PASS   Native and mapped game pad haptics on both layouts, no repeats while held or at rest")
+}
+
+do {
+    for report:UInt8 in [0x42,0x45] {
+        let o=model(.desk)
+        o.mapAllControls=true
+        o.allowNativeObelisk=false
+        o.foregroundGame = .obelisk
+        o.dead=0.15
+        var mouse=[Bool]()
+        o.mouseButton={v,_ in mouse.append(v)}
+        var bytes=[UInt8](repeating:0,count:54)
+        bytes[0]=report
+        func frame(_ mask:Int=0) {
+            for i in 0..<4 {bytes[2+i]=UInt8(truncatingIfNeeded:mask>>(8*i))}
+            bytes.withUnsafeBufferPointer {o.input(Pad($0)!)}
+        }
+        frame(0x641c0);frame();frame()
+        precondition(o.layer == .play && o.switchedByUser && o.gameMenu && !o.blocked)
+        for (bit,code) in [(1,36),(2,53),(4,15),(8,14),(8192,126),(2048,124),(4096,123),(1024,125)] {
+            frame(bit);precondition(o.heldKeys==[UInt16(code)],"Button \(bit), wanted \(code), got \(o.heldKeys)");frame()
+            precondition(o.heldKeys.isEmpty)
+        }
+        o.updateManualHost(.obelisk,captured:true)
+        frame()
+        precondition(!o.gameMenu && !o.obeliskPads)
+        o.steamLayout=SteamLayout(name:"Valve WASD",map:[.a:.F])
+        for (bit,code) in [(1,49),(2,53),(4,15),(8,14),(524288,12),(512,3),(8192,18),(2048,20),(1024,21),(4096,19),(32768,56),(32,8)] {
+            frame(bit);precondition(o.heldKeys==[UInt16(code)],"Button \(bit), wanted \(code), got \(o.heldKeys)");frame()
+            precondition(o.heldKeys.isEmpty)
+        }
+        bytes[13]=126;bytes[15]=85;bytes[7]=110;bytes[9]=112
+        for _ in 0..<60 {frame(1)}
+        precondition(o.heldKeys==[13,49] && o.pad.rx>0.5 && o.left && o.right && mouse==[true])
+        bytes[13]=0;bytes[15]=0;bytes[7]=0;bytes[9]=0
+        bytes[21]=126;bytes[25]=85
+        for _ in 0..<600 {frame(0x2200000|1)}
+        precondition(o.heldKeys==[13,49] && o.pad.rx>0.5 && !o.left && !o.right && mouse==[true,false])
+        frame()
+        precondition(o.heldKeys.isEmpty && o.pad.ly==0 && o.pad.rx==0 && o.gameButtons&15==15)
+        frame(4)
+        o.gameFocusChanged()
+        o.updateManualHost(nil,captured:false)
+        precondition(o.layer == .steam && o.heldKeys.isEmpty)
+        frame();frame(1)
+        precondition(o.heldKeys.isEmpty)
+        o.updateManualHost(.obelisk,captured:true)
+        o.hid.ready=true
+        frame();frame(4)
+        precondition(o.layer == .play && o.heldKeys==[15])
+        frame();frame(0x641c0);frame()
+        precondition(o.layer == .desk && o.heldKeys.isEmpty && !o.switchedByUser)
+    }
+    print("PASS   Six-button direct mode from BLE and USB to menu, ABXY, D-pad, bumpers, sticks, triggers, both pads, focus and exit")
+}
+
+do {
+    let o=model(.desk)
+    o.priorityInput=true;o.disabledGames=[];o.mapAllControls=true
+    o.preferXbox=false;o.automaticGames=false;o.padSupplement=true
+    o.foregroundGame = .obelisk
+    precondition(o.prepareObelisk && o.canStartObelisk(.obelisk,paused:false))
+    precondition(!o.canStartObelisk(nil,paused:false) && !o.canStartObelisk(.obelisk,paused:true))
+    o.startObeliskController=false
+    precondition(!o.canStartObelisk(.obelisk,paused:false))
+    tap(o,ControllerSwitchChord.buttons)
+    precondition(o.controllerModeOn && o.layer == .steam)
+    for captured in [false,true,false,true,false] {
+        o.updateManualHost(.obelisk,captured:captured)
+        o.input(Pad())
+        var p=sample(0x3c0f)
+        p.lx=0.9;p.ry=0.8;p.rt=32767;p.lt=32767
+        o.input(p)
+        precondition(o.layer == .steam && !o.gameMenu && o.obeliskPads==captured)
+        precondition(o.heldKeys.isEmpty && !o.left && !o.right)
+        o.input(Pad())
+    }
+    precondition(o.gameButtons & 0x3c0f == 0x3c0f)
+    tap(o,ControllerSwitchChord.buttons)
+    precondition(o.layer == .desk && !o.controllerModeOn)
+    o.startObeliskController=true;o.allowNativeObelisk=false
+    precondition(!o.prepareObelisk && !o.canStartObelisk(.obelisk,paused:false))
+    print("PASS   Obelisk keeps native ABXY, D-pad, triggers and sticks across all cursor changes, with manual opt-out")
 }
