@@ -1,10 +1,18 @@
 # Steam Controller for Mac
 
-**Use your Steam Controller as a mouse and keyboard on macOS, then hand it back to your game.** No Big Picture required.
+**Switch your Steam Controller between desktop controls and gaming on macOS.** No Big Picture required.
 
-[**Download for Mac · 0.0.1**](https://github.com/jessedalba-afk/steam-controller-for-mac/releases/download/v0.0.1/Steam-Controller-for-Mac-0.0.1.dmg) · [Illustrated setup guide](docs/Setup.md) · [Source code](https://github.com/jessedalba-afk/steam-controller-for-mac/releases/download/v0.0.1/Steam-Controller-for-Mac-0.0.1-source.zip) · [Report a problem](https://github.com/jessedalba-afk/steam-controller-for-mac/issues/new)
+[**Download for Mac · 0.0.2**](https://github.com/jessedalba-afk/steam-controller-for-mac/releases/download/v0.0.2/Steam-Controller-for-Mac-0.0.2.zip) · [Illustrated setup guide](docs/Setup.md) · [Source code](https://github.com/jessedalba-afk/steam-controller-for-mac/releases/download/v0.0.2/Steam-Controller-for-Mac-0.0.2-source.zip) · [Report a problem](https://github.com/jessedalba-afk/steam-controller-for-mac/issues/new)
 
-I’m Jesse Dalba, and this is my first app. I wanted to plug my Mac into the TV, settle into the couch and vibe-code with the same controller I use for games. Every time I needed to edit a prompt, switch tabs or find a file, I had to reach for the keyboard. So I gave each thumb a job. The right one points, the left one scrolls, and when it’s time to type, both get their own cursor. I figured other people would enjoy that too.
+## New in 0.0.2
+
+Press **L4 + L5 + R4 + R5 + Start + Select** together to switch to Controller mode. Tap **Steam** to send Escape and return to the desktop.
+
+**Playing Hood Warfare 2 through Obelisk?** Start with only the Steam Controller connected. Another gamepad can take the first player slot even when Obelisk lists Steam first. [See the tested settings and input results](docs/Hood-Warfare-2.md).
+
+![Hood Warfare 2 on Mac, from Quick Play to Downtown](docs/Hood-Warfare-2.png)
+
+## Desktop controls
 
 ![White Steam Controller diagram. The D-pad moves focus, the left stick and pad scroll, the right stick and pad point, A selects and B backs out.](docs/art/desktop-map.png)
 
@@ -16,12 +24,12 @@ You’ll need an **Apple silicon Mac running macOS 14 or later** and the **2026 
 
 | Choose one download | How to use it |
 | --- | --- |
-| [**DMG · recommended**](https://github.com/jessedalba-afk/steam-controller-for-mac/releases/download/v0.0.1/Steam-Controller-for-Mac-0.0.1.dmg) | Open the disk image, drag the app to **Applications**, eject the image and open the installed app. |
-| [PKG · current user](https://github.com/jessedalba-afk/steam-controller-for-mac/releases/download/v0.0.1/Steam-Controller-for-Mac-0.0.1.pkg) | Run the installer. In Finder press **⌘⇧G**, enter `~/Applications` and open **Steam Controller for Mac**. |
-| [Source ZIP](https://github.com/jessedalba-afk/steam-controller-for-mac/releases/download/v0.0.1/Steam-Controller-for-Mac-0.0.1-source.zip) | Review the Swift app, tests, build scripts and optional iPad helper. [Build it locally](#build-from-source). |
+| [**Mac app ZIP**](https://github.com/jessedalba-afk/steam-controller-for-mac/releases/download/v0.0.2/Steam-Controller-for-Mac-0.0.2.zip) | Quit the previous copy, unzip the app and move it to **Applications**. |
+| [PKG · current user](https://github.com/jessedalba-afk/steam-controller-for-mac/releases/download/v0.0.2/Steam-Controller-for-Mac-0.0.2.pkg) | Run the installer. In Finder press **⌘⇧G**, enter `~/Applications` and open **Steam Controller for Mac**. |
+| [Source ZIP](https://github.com/jessedalba-afk/steam-controller-for-mac/releases/download/v0.0.2/Steam-Controller-for-Mac-0.0.2-source.zip) | Review the Swift app, tests, build scripts and optional iPad helper. [Build it locally](#build-from-source). |
 
 > [!IMPORTANT]
-> This first release uses a local ad hoc signature and has no Apple notarization. macOS may block a downloaded copy. Review the [release files and checksums](https://github.com/jessedalba-afk/steam-controller-for-mac/releases/tag/v0.0.1) and [permissions](SECURITY.md) before installing. Both Mac downloads contain the same app. The optional iPad helper requires separate setup.
+> This release uses a local ad hoc signature and has no Apple notarization. macOS may block a downloaded copy. Review the [release files and checksums](https://github.com/jessedalba-afk/steam-controller-for-mac/releases/tag/v0.0.2) and [permissions](SECURITY.md) before installing. Both Mac downloads contain the same app. The optional iPad helper requires separate setup.
 
 1. **Pair over Bluetooth.** Quit Steam for the first check. With the controller off, hold **B + RB + Steam** through the second chime. RB is the right shoulder button. Look for two blue pulses, then connect to **Steam Ctrl (BT)** in **System Settings → Bluetooth**.
 2. **Allow control.** Open **Permissions** in the app. Enable **Input Monitoring** and **Accessibility** for the installed copy in **System Settings → Privacy & Security**. Choose **Reopen app**. Screen recording permission is only needed for captures.
@@ -61,6 +69,7 @@ You can skip the walkthrough and reopen it anytime from the controller icon in t
 | Seek or adjust volume | Hold Steam and immediately slide **left or right on the left pad** to rewind or skip ahead. Slide **up or down on the right pad** for Mac volume. |
 | Switch windows or launch tools | Steam opens Mission Control. Hold the **•••** button between the pads for Quick Launch. |
 | Check your mappings | Hold all four rear grips together to see the current button guide. Release to hide it. |
+| Switch between Desktop and Controller | Press L4 + L5 + R4 + R5 + Start + Select together once. Release all six and repeat to switch back. |
 
 **Try a trip through Finder.** At the bottom of a window, press Down again to reach the bottom Dock. Choose Documents with **A**. Press Up for the first item in a fan or Down for the first item in a grid. Open a folder, then use Left and Right to move between files and the sidebar. Move Up to reach the toolbar, window buttons and menu bar. [More about the Dock and shortcut menus](docs/Setup.md#desktop-controls)
 
@@ -74,12 +83,12 @@ You can skip the walkthrough and reopen it anytime from the controller icon in t
 
 ![The address keyboard has four site shortcuts and two thumb cursors. Blue marks the left thumb and amber marks the right.](docs/browser.png)
 
-*In a supported Mac browser, hold Select and tap Y to start a search. Push the right stick up or down for the browser’s suggestions and press Start to go.*
+*In a supported Mac browser, hold Select and tap Y to start a search. Use the D-pad to navigate the keyboard and press Start to go.*
 
 With **Auto keyboard** on, use the controller to click the browser’s address bar or highlight it and press **A**. The address clears immediately and the keyboard opens. **Only the browser address bar clears.** Your chat drafts, web forms and documents keep their text. Changing windows or clicking with your regular mouse leaves the controller keyboard closed.
 
 - **Jump to a site.** Press Up from the number row, then Left or Right and A for YouTube, Facebook, Instagram or GitHub. Dismiss the keyboard with B to navigate tabs and toolbar buttons.
-- **Type with both thumbs.** Aim with each pad and press it to type. Prefer a single highlight? Switch to the D-pad or left stick and press A. Lift your thumbs, then rest one on a pad for 0.4 seconds to bring both cursors back.
+- **Type with both thumbs.** Aim with each pad and press it to type. Prefer a single highlight? Use the D-pad and press A. The left stick scrolls. Lift your thumbs, then rest one on a pad for 0.4 seconds to bring both cursors back.
 - **Edit a prompt.** Y opens the keyboard. While it’s up, Y inserts a space, X deletes, Start sends Return and Select sends Tab. Click either stick for Caps Lock. L4 copies and L5 pastes. After typing and dismissing with B, Start still sends Return once in the same field.
 - **Speak a longer message.** Enable Mac Dictation, choose a microphone and tap **•••** in an editable field. Tap again to finish.
 - **Clear a draft deliberately.** Shake the controller firmly for two seconds in a supported Mac text field. Review the prompt and press A to clear or B to cancel.
@@ -103,11 +112,21 @@ With **Auto keyboard** on, use the controller to click the browser’s address b
 
 ## Switch to a game
 
-![Gaming settings show automatic switching for Steam games, a WASD option and the manual Game mode shortcut.](docs/gaming.png)
+In **0.0.2**, you can switch manually at any time. Press **L4 + L5 + R4 + R5 + Start + Select** together once for **Controller** mode. That’s all four rear grips and both menu buttons. No hold is needed. By default, Obelisk games start in Controller mode with native gamepad input, including menus. Tap Steam to release the cursor and return to Desktop. In Gaming, turn off **Start Obelisk games in Controller mode** to use the six-button switch exclusively. Turn off **Use Obelisk’s gamepad support** for keyboard and mouse controls in Obelisk.
 
-*Start a recognized game in Steam. Desktop shortcuts pause while the game or Steam Input handles your controller. Returning directly to Steam keeps them paused. Switch to another Mac app to resume.*
+With **Gaming → Map all controls in games** on, the switch routes the entire controller through the app in CrossOver, Minecraft and other recognized Mac games. This also works during pointer capture in browser games and Unreal. Steam games use native Steam Input when enabled. Turn this setting off for a native handoff in every game.
 
-For other launchers, hold **Start + Select + B** together for one second to toggle Game mode. Native controller support comes from the game or Steam Input. For keyboard-and-mouse games, choose **Gaming → WASD** to move with the left stick and aim with the right. Return with **Desktop → Use desktop**.
+In mapped Obelisk, CrossOver and Minecraft menus, **A** confirms, **B** goes back, and the D-pad or left stick moves between items. Aim the cursor with the right stick or pad and click with RT. When the game captures the cursor, the app switches to gameplay bindings. Mapped movement uses keys, triggers act as mouse buttons and aim speed varies with stick or pad position. Games can use different key bindings.
+
+Release all six buttons and press them together again to return to **Desktop**. You can also tap **Steam** in a game to send Escape and return to Desktop.
+
+Under **Gaming**, choose **Native** for direct gamepad input or **Mapped** for games that use a keyboard and mouse. In Native mode, the game or Steam Input normally decides how the pads work. During captured gameplay in Obelisk, the app can supplement native controls with left-pad movement and right-pad aiming. In Mapped mode, the left stick or pad sends WASD and the right stick or pad aims with the mouse.
+
+In **Gaming → Game trackpads**, the default **Left + right sticks** layout holds a direction as long as your thumb stays off center. Choose **Both → right stick** to aim with either pad and move with the left stick. These settings apply to the app’s mappings. Obelisk’s pad assist uses movement keys and mouse aim, so movement speed is digital. Both pads support slide ticks and clicks in Controller and Mapped modes.
+
+For **automatic switching**, opt in under **Settings → Games**. Supported games switch when they capture the cursor. After pressing Steam, click back into the game to resume. Rampage/Unreal can follow Play and Stop with KWLive.
+
+For a side-by-side gamepad check, choose **Input test → Compare controllers**. The optional test client uses SDL 3.4 and targets the Steam Controller and Xbox Elite Series 2. To include it when building, install SDL3 at the default Apple silicon Homebrew location or set `ORBIT_SDL_PREFIX` to an SDL3 prefix containing `lib/libSDL3.0.dylib` and `LICENSE.txt`. The app bundles the library and its license. Without that library the existing hardware preview remains available.
 
 The [gaming guide](docs/Setup.md#steam-and-games) covers Steam Input layouts, WASD bindings and the optional RAMPAGE integration for KeysGame developers. You can also explore [Bluetooth slots, travel lock and controller tricks](docs/Setup.md#controller-secrets).
 
@@ -170,7 +189,7 @@ Turn off **Start at login**, quit the app, remove its two input permission entri
 
 Found a control that’s hard to reach? Tell me which app you were using, what you pressed and what happened. Open **Settings → Feedback** to draft a report, then review and submit it [on GitHub](https://github.com/jessedalba-afk/steam-controller-for-mac/issues/new). Drafts stay on your Mac. GitHub issues are public, so remove private details before posting.
 
-**Made by Jesse Dalba.** If this made your couch setup a little better, you can [support the programmer on Cash App ($JesseDalba)](https://cash.app/$JesseDalba) or [help fund my game THE KEYS on GoFundMe](https://www.gofundme.com/f/help-me-build-the-keys-bringing-back-the-grand-theft-auto). Donations are optional.
+**Made by Jesse Dalba.** If this made your couch setup a little better, you can [support the programmer on Cash App ($JesseDalba)](https://cash.app/$JesseDalba) or [support Florida Man on GoFundMe](https://www.gofundme.com/f/help-me-build-the-keys-bringing-back-the-grand-theft-auto). Donations are optional.
 
 ### Credits
 

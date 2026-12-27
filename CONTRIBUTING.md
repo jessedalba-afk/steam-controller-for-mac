@@ -58,14 +58,14 @@ Run `./Release/source.sh` inside the Git checkout to package the checked sources
 ```sh
 python3 -m venv Builds/packaging
 Builds/packaging/bin/python -m pip install dmgbuild==2.0.0 ds_store==1.3.4 mac_alias==2.2.4
-Builds/packaging/bin/python Release/dmg.py "Builds/Steam Controller for Mac.app" "Builds/Steam-Controller-for-Mac-0.0.1.dmg"
+Builds/packaging/bin/python Release/dmg.py "Builds/Steam Controller for Mac.app" "Builds/Steam-Controller-for-Mac-0.0.2.dmg"
 ```
 
 Use a new filename when testing a second disk image. The packager mounts its output read-only, compares the installed files and signature with the input app, checks the Applications link and Finder layout, and ejects the image. Never ship the locally generated iPad helper package.
 
-Build the per-user installer with `./Release/installer.sh "Builds/Steam Controller for Mac.app" Builds/Steam-Controller-for-Mac-0.0.1.pkg`. The script expands the package and checks its signed payload. A local ad hoc build does not establish a verified Apple publisher.
+Build the per-user installer with `./Release/installer.sh "Builds/Steam Controller for Mac.app" Builds/Steam-Controller-for-Mac-0.0.2.pkg`. The script expands the package and checks its signed payload. A local ad hoc build does not establish a verified Apple publisher.
 
-The app build downloads a pinned Sparkle archive. Set `SPARKLE_DIR` to a directory containing that original archive to build offline. Release maintainers with the corresponding Keychain signing identity can run `./Release/feed.sh Builds/Steam-Controller-for-Mac-0.0.1.dmg v0.0.1` to create and verify a local feed. Keep the private key outside all packages. Before launch, confirm the repository name matches the built-in issue and feed URLs. Smoke-test updates from an older build and check that the local helper matches the updated app.
+The app build downloads a pinned Sparkle archive. Set `SPARKLE_DIR` to a directory containing that original archive to build offline. Release maintainers with the corresponding Keychain signing identity can run `./Release/feed.sh Builds/Steam-Controller-for-Mac-0.0.2.dmg v0.0.2` to create and verify a local feed. Keep the private key outside all packages. Before launch, confirm the repository name matches the built-in issue and feed URLs. Smoke-test updates from an older build and check that the local helper matches the updated app.
 
 ## Check Dock navigation on macOS
 
