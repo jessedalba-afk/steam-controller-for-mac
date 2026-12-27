@@ -1,6 +1,6 @@
 # Steam Controller for Mac
 
-**Setup & controls · 0.0.1 · Made by Jesse Dalba**
+**Setup & controls · 0.0.2 · Made by Jesse Dalba**
 
 Start with [pairing](#1-pair-the-controller), [installation](#2-install-one-copy) and a [one-minute input check](#3-check-your-inputs). Once the pointer moves, try [desktop controls](#desktop-controls), [typing](#typing), [iPad](#ipad-with-universal-control) or [Steam games](#steam-and-games).
 
@@ -24,14 +24,14 @@ You’ll need an Apple silicon Mac running macOS 14 or later and the **2026 Stea
 
 ## 2. Install one copy
 
-[Get the Mac app](https://github.com/jessedalba-afk/steam-controller-for-mac/releases/download/v0.0.1/Steam-Controller-for-Mac-0.0.1.dmg) or [see all downloads for 0.0.1](https://github.com/jessedalba-afk/steam-controller-for-mac/releases/tag/v0.0.1). Most people only need the DMG.
+[Get the Mac app](https://github.com/jessedalba-afk/steam-controller-for-mac/releases/download/v0.0.2/Steam-Controller-for-Mac-0.0.2.zip) or [see all downloads for 0.0.2](https://github.com/jessedalba-afk/steam-controller-for-mac/releases/tag/v0.0.2). Choose the app ZIP for a manual upgrade.
 
 Quit any earlier build from the controller icon in the Mac menu bar. Pick one installation method. The app is signed locally and hasn’t been notarized by Apple. macOS may block a downloaded copy. If you’re unsure about the download, review the source and build locally.
 
 | What you have | What to do |
 | --- | --- |
 | Installer package | Open the PKG and finish the installer. In Finder press **⌘⇧G**, enter `~/Applications` and open **Steam Controller for Mac**. |
-| App disk image | Open the DMG, drag the app to **Applications**, eject the image and open the installed copy from Applications. |
+| App ZIP | Unzip the app and move it to **Applications**, replacing the previous copy. |
 | Source code | Install Xcode or the Command Line Tools. Open the extracted project folder in Terminal and run the commands below. The build downloads Sparkle 2.11.0 and verifies its SHA-256 checksum. |
 
 ```sh
@@ -114,7 +114,7 @@ Choose **Reopen app** after changing permissions. If a switch is missing, use **
 | Adjust iPad volume | With the pointer on iPad, hold Steam and slide up or down on the right pad to toggle Control Center. Release Steam, aim at the speaker slider with the right stick, then hold RT and move the stick up or down. |
 | Take a screenshot | Press Start and Select together, then release promptly. |
 | Record the screen | Hold Start + Select together for 0.8 seconds, then release. Press the pair again to stop. Recordings are silent. |
-| Toggle manual Game mode | Hold Start + Select + B together for one second. Press all three together to avoid a capture. |
+| Switch between Desktop and Controller | Press L4 + L5 + R4 + R5 + Start + Select together once. Release all six and repeat to switch back. No hold is needed. |
 
 Move the pointer to the screen you want before pressing the buttons. Keep it there until the capture starts. The entire display is included, even notifications. Find PNG screenshots and silent MOV files in **Settings → Capture → Open folder** or `~/Movies/Steam Controller` on your Mac. Press the pair again to stop recording even after moving back to the other device.
 
@@ -128,7 +128,7 @@ Move the pointer to the screen you want before pressing the buttons. Keep it the
 **Go to a website.** With Auto keyboard on, click the browser address bar using A, the right pad or RT. You can also highlight it with the D-pad and press A. In supported browsers the address bar clears and the keyboard opens. The current page stays open until you submit a new address. Type a search or address and press Start. Click a form on the page to edit it normally.
 
 - **Select + Y** jumps straight to the address bar in a supported Mac browser. Hold Select first, then tap Y.
-- **Right stick Up or Down** moves through your browser’s own suggestions when they appear. Press **Start** to go and dismiss the address keyboard.
+- Use the D-pad to navigate the keyboard. Press **Start** to go and dismiss the address keyboard.
 - **D-pad Up from the number row** reaches YouTube, Facebook, Instagram and GitHub. Use **Left / Right** and **A** to open a site in the same browser. Down returns to the keys.
 - **Tabs** are available in desktop mode. Dismiss the keyboard with **B**, highlight the tab strip, move Left or Right and press A. In Chrome, Down from a tab reaches the address and Up returns to the tabs.
 
@@ -139,14 +139,14 @@ Automatic typing starts when the controller clicks or selects an editable Mac fi
 | While the keyboard is open | Action |
 | --- | --- |
 | Two trackpads | Aim independently. Press the pad over the key you want. |
-| D-pad / left stick | Switch to one highlight. Press A to type. |
+| D-pad | Switch to one highlight. Press A to type. |
 | Return to both pointers | Lift your thumbs and touch a pad again for 0.4 seconds. |
 | X / Y | Delete / space. Hold X to repeat. |
 | Start / Select | Return / Tab |
 | LB / RB | Shift the next letter / toggle symbols |
 | L3 or R3 | Toggle Caps Lock |
 | LT / RT | Move the caret left / right |
-| Right stick | Move the caret in the chosen direction |
+| Left stick | Scroll the page without sending arrow keys |
 | L4 / L5 | Copy / paste |
 | B | Dismiss. If you typed and the same field stays focused, Start still sends Return once. |
 
@@ -154,7 +154,7 @@ Choose **Keyboard** for Standard, Split or Code layouts and twelve looks includi
 
 **Speak instead.** Turn on [Mac Dictation](https://support.apple.com/guide/mac-help/use-dictation-mh40584/mac) in **System Settings → Keyboard** and choose a microphone. Click a text field, tap **•••**, speak into your Mac’s selected microphone and tap again to finish.
 
-**Clear a draft.** In a supported Mac text field, a vigorous two-second shake asks whether to select and delete the text. Check the field before confirming with **A**. Cancel with **B** or wait six seconds.
+**Clear a draft.** Turn on Motion gestures in General to use this option. In a supported Mac text field, a vigorous two-second shake asks whether to select and delete the text. Check the field before confirming with **A**. Cancel with **B** or wait six seconds.
 
 ## iPad with Universal Control
 
@@ -237,9 +237,48 @@ If the card springs back, aim again and try **X** for a scroll gesture. Under **
 
 ## Steam and games
 
-![Gaming shows automatic Steam game detection, the WASD option and the manual switch shortcut.](gaming.png)
+**Manual switching is available in 0.0.2.** Press **L4 + L5 + R4 + R5 + Start + Select** together once to enter **Controller** mode. That’s all four rear grips and both menu buttons. No hold is needed. By default, Obelisk games start in Controller mode with native gamepad input, including menus. Tap Steam to release the cursor and return to Desktop. In Gaming, turn off **Start Obelisk games in Controller mode** to use the six-button switch exclusively. Turn off **Use Obelisk’s gamepad support** for keyboard and mouse controls in Obelisk.
 
-**Native game controls.** Start a recognized Steam game from the regular Steam library. Desktop shortcuts pause while the game has control. Returning directly to Steam keeps them paused. Switch to another Mac app to resume. For other launchers, hold **Start + Select + B** together for one second to toggle Game mode. The game or Steam Input provides controller support. The app doesn’t create a virtual Xbox controller.
+With **Gaming → Map all controls in games** on, the switch routes the entire controller through the app in CrossOver, Minecraft and other recognized Mac games. This also works during pointer capture in browser games and Unreal. Steam games use native Steam Input when enabled. Turn this setting off for a native handoff in every game.
+
+In mapped Obelisk, CrossOver and Minecraft menus, **A** confirms, **B** goes back, and the D-pad or left stick moves between items. Aim the cursor with the right stick or pad and click with RT. When the game captures the cursor, the app switches to gameplay bindings. Mapped movement uses keys, triggers act as mouse buttons and aim speed varies with stick or pad position. Games can use different key bindings.
+
+| Choose a mode in Gaming | How it works |
+| --- | --- |
+| Native | The game or Steam Input reads the physical sticks, triggers and buttons. The game’s layout determines how the trackpads work. |
+| Mapped | The app sends keyboard and mouse input. Move with the left stick or pad and aim with the right stick or pad. |
+
+**Return to Desktop.** Release all six buttons and press them together again. To send Escape as you leave, tap **Steam** instead. After Escape, click back into a recognized game to resume when it captures the cursor. You can also switch back manually with the same six buttons.
+
+**Gaming → Game trackpads.** The default **Left + right sticks** layout uses the left pad for movement and the right for aiming. Hold a thumb above center to keep moving forward. Move back to center to stop or lift to return control to the physical stick. Choose **Both → right stick** to aim with either pad. If both are touched, the right pad wins. The physical left stick handles movement in this layout. These options affect the app’s mappings. Steam Input games use their own layout.
+
+**Game haptics.** Both pads give short ticks during a slide and a pulse on a click in Controller and Mapped modes. Holding still keeps the direction active without repeating the pulse. **Feel ticks while sliding** and the haptic strength are shared with Desktop. Set strength to zero to mute the app’s feedback. Games and Steam can send their own feedback.
+
+**Obelisk trackpads in native mode.** In Native mode, the app can supplement Obelisk’s native controls while the game has captured the cursor. With the default layout, the left pad holds WASD and the right pad moves the mouse. Movement keys are on or off. Use the physical left stick for variable movement speed. The physical sticks, triggers and buttons still go directly to Obelisk. For gamepad-only input, turn off **Gaming → Obelisk trackpads in native mode**.
+
+**Player 1 in Obelisk.** Quit the game and Obelisk first. In Gaming, choose **Open with Steam Controller**. This starts native mode and asks SDL to expose only the USB or Bluetooth Steam Controller to that instance of Obelisk. The Xbox stays connected to macOS. If a launcher discards the request, the game may still see both devices. To undo the filter, quit Obelisk and launch it normally.
+
+**Compare controllers.** In Input test, choose **Compare controllers**. The panel opens a local SDL game client. It shows the physical Steam Controller and Xbox Elite Series 2 separately, including supported controls, current activity and which controls moved during the test. The order belongs to the test client. Another game may open devices in a different order. Stop the comparison before playing. The reader closes on focus loss. The last comparison stays on screen until you leave the page or start another test.
+
+**Hardware preview.** Compare the Steam sticks and touchpads with a connected Xbox controller. The bars show the triggers. This panel shows input values before the game applies its sensitivity and dead zones. Motion gestures default to off. Slide ticks default to on, with strength at 95%. Existing preferences are preserved. Set haptic strength to zero to mute automatic feedback.
+
+**Automatic switching is optional.** In **Settings → Games**, enable the games you want the app to recognize. Choose from Steam, Obelisk, CrossOver, Minecraft, browser games, other Mac games and Rampage/Unreal. Start Steam games from the regular desktop client. In supported games, click inside the window and let the game capture the cursor. For **Rampage/Unreal**, press Play in the editor.
+
+**Leave and resume with automatic switching.** Press Steam once to send Escape and return to Desktop. Play In Editor uses Shift + F1 to keep the session running. Click into the game again to resume. If a game ignores Escape or uses its own software cursor, use that game’s menu to release the pointer. Switching applications releases held inputs.
+
+**Override Steam.** On the desktop, the app reserves the physical Steam Controller first. Steam’s shortcuts for other controllers stay available while the controller is reserved. If the stream stalls, the app releases the controller, tries to block duplicate Steam mouse and keyboard events, then retries the reservation after a delay. This fallback can affect Steam shortcuts from other controllers. Turn off Override Steam to share control.
+
+**Optional keyboard layouts.** For Mapped mode, assign keys in **Controls → WASD**. To use compatible layouts that Steam has downloaded, enable **Read downloaded Steam layouts**. Your own bindings take priority. The app imports simple button bindings from a game’s default preset, skips macros and action sets, and leaves Steam files unchanged.
+
+**Gamepad routing for automatic switching.** With “Try Xbox if no layout matches” on, the app uses the following routes when there are no custom game controls or matching keyboard layouts.
+
+- **Steam games** can use Native Steam Input in the regular Steam client. Steam handles both pads through its game layout. If pressing Steam opens the client, turn off Guide Button Focuses Steam under Steam → Settings → Controller.
+- **Obelisk** handles the physical sticks, triggers and buttons through its gamepad support. For discovery before the game window opens, the app briefly shares your controller when a new launch filename appears in Obelisk’s Steam log folder. It never reads the log contents. With the default pad layout during capture, the left pad sends WASD, the right pad moves the mouse and their clicks send Shift and C. If the game ignores mixed input, turn off “Use Obelisk’s gamepad support” to use one mapping for all controls. If the game listens only to the Xbox, try launching with just the Steam Controller connected.
+- **Other supported games** can use a virtual gamepad with macOS 15 or later and virtual HID access. If that fails, the app uses Valve’s keyboard template or its own keyboard and mouse mapping. Minecraft Java and the editor use keyboard controls.
+
+Turn off “Try Xbox if no layout matches” to always use keyboard and mouse mappings in automatic game mode.
+
+**Voice chat.** Tap **•••** to hold T for push-to-talk and tap again to release. Use the game’s push-to-talk setting and check its binding. Voice toggling is disabled in Minecraft, where T opens text chat. Switching away, disconnecting or pressing Steam releases T. The app never records your microphone.
 
 ### Build a Steam Input layout
 
@@ -247,16 +286,18 @@ If the card springs back, aim again and try **X** for a scroll gesture. Under **
 2. Select a game in **Library** and open the controller icon. In the game’s **Properties → Controller**, enable Steam Input if the game needs it.
 3. Open the current layout. Preview a recommended layout, template, community layout or personal layout, then apply it. Start with a gamepad template for games with controller menus.
 4. Open **Edit Layout**. Choose an input and assign a command. Use the gear beside a command for behavior settings. Try a rear grip for Jump so your thumb can stay on the aiming stick.
-5. Test one change in a safe area. If the game flickers between keyboard and controller prompts, try **As Joystick** instead of **As Mouse** on the right pad. Save a personal copy with the layout export option.
+5. Test one change in a safe area. If the game flickers between keyboard and controller prompts, choose **Joystick Move** on each supported pad and assign its output to the corresponding stick. Hold your thumb off center to check for sustained movement. Save a personal copy with the layout export option.
 
 [Valve’s Steam Input Configurator guide](https://store.steampowered.com/news/group/45479024/view/508485755865138098) covers layouts and advanced controls. Steam saves these per-game choices separately from the Mac app’s profiles.
 
 ### Keyboard-and-mouse games
 
-Choose **Gaming → WASD**. Move with the left stick and aim with the right. Use **Controls → WASD** to match your game’s key bindings. Choose **Desktop → Use desktop** when finished.
+Choose **Gaming → Mapped** for the keyboard and mouse controls below. Use **Controls → WASD** to match your game’s key bindings.
 
 | Input | Output |
 | --- | --- |
+| Left stick or left pad | WASD movement |
+| Right stick or right pad | Mouse aim |
 | A / R4, B / R5 | Space, Escape |
 | X, Y | R, E |
 | LT, RT | Secondary, primary mouse buttons |
@@ -281,7 +322,6 @@ Choose **Gaming → WASD**. Move with the left stick and aim with the right. Use
 
 - **Backpack mode.** With the controller on, hold **all four rear grips + Steam** until it shuts down. Two white blinks when pressing Steam mean the travel lock is doing its job. Repeat the combination or connect the controller directly to a computer with USB-C to wake it. [Valve’s startup shortcuts](https://help.steampowered.com/en/faqs/view/345E-F55E-E96C-E0CF) also cover switching connections.
 - **Sprint at the edge.** In Steam Input, try an outer-ring command on the movement stick. Bind Shift there in a keyboard layout so a light push walks and a full push runs.
-- **Aim by touch.** On a compatible layout, make touching the right stick activate gyro aiming. Lift your thumb to recenter the controller without turning in-game. Try assigning different commands to the trigger’s soft and full pulls in [Steam Input](https://store.steampowered.com/news/group/45479024/view/508485755865138098).
 - **A tiny Wilhelm scream.** [PC Gamer documented](https://www.pcgamer.com/hardware/steam-machines/valve-snuck-a-wilhelm-scream-easter-egg-into-the-new-steam-controller/) a surprise haptic sound during free fall in Steam Big Picture. It hasn’t been verified on this Mac build. Watch the demonstration in the article and keep your controller in hand.
 
 ## Troubleshooting

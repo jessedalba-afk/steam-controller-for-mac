@@ -1,6 +1,6 @@
 # Steam Controller for Mac · Feature guide
 
-**By Jesse Dalba · Version 0.0.1**
+**By Jesse Dalba · Version 0.0.2**
 
 [Download and install](../README.md#get-started) · [Pair the controller](Setup.md#1-pair-the-controller) · [Troubleshoot](Setup.md#troubleshooting)
 
@@ -60,12 +60,12 @@ Click an editable Mac field with the controller to open **Auto keyboard**. Switc
 | While typing | Action |
 | --- | --- |
 | Both trackpads | Aim two independent cursors. Press the pad over the key you want. |
-| D-pad or left stick | Switch to one highlight. Press A to type. Lift both thumbs and touch a pad for 0.4 seconds to resume dual cursors. |
+| D-pad | Switch to one highlight. Press A to type. Lift both thumbs and touch a pad for 0.4 seconds to resume dual cursors. |
 | X / Y | Backspace / space. Hold X to repeat. |
 | Start / Select | Return / Tab |
 | LB / RB | Shift the next letter / switch symbols |
 | Either stick click | Toggle Caps Lock |
-| LT / RT | Move the caret left / right. The right stick moves it in four directions. |
+| LT / RT | Move the caret left / right. |
 | L4 / L5 | Copy / paste |
 | B | Hide the keyboard. If you typed and the field stays focused, Start still sends Return once. |
 
@@ -86,7 +86,7 @@ Choose **Standard**, **Split** or **Code**. Try Compact for a smaller footprint.
 ![The browser keyboard shows YouTube, Facebook, Instagram and GitHub above the number row.](browser.png)
 
 1. In a supported Mac browser, press **Select + Y**. With Auto keyboard on, you can also click the address bar with the controller or highlight it and press A. **Only the address bar clears.** Your current page stays open.
-2. Type a query and use the right stick Up or Down for browser suggestions. Press Start to go. For a shortcut, press Up from the numbers, then Left or Right and A.
+2. Type a query. Press Start to go. For a shortcut, press Up from the numbers, then Left or Right and A.
 3. Press B to dismiss the keyboard. Navigate the tab strip and toolbar with the D-pad. In Chrome, Down from a tab reaches the address bar and Up returns to tabs.
 
 ## Media and capture
@@ -136,9 +136,9 @@ Hold Steam for half a second and release. With matched movement enabled, aim at 
 
 ![Gaming settings show the Steam game switch, manual shortcut and WASD controls.](gaming.png)
 
-- **Steam games.** Automatic switching pauses desktop shortcuts for recognized games. Returning to Steam keeps them paused. Switch to another Mac app to resume. The game or Steam Input supplies native controller support.
+- **Steam games.** The app takes priority by default. Click into a game that captures the pointer to switch. Press Steam to release the cursor. Native Steam Input is optional.
 - **Other launchers.** Press Start + Select + B together for one second to toggle Game mode. Press all three together to avoid a screenshot.
-- **Keyboard and mouse games.** Choose WASD to move with the left stick and aim with the right. Use the [WASD button table](Setup.md#keyboard-and-mouse-games) to match your game. Choose **Desktop → Use desktop** to return.
+- **Keyboard and mouse games.** Choose Mapped to move with the left stick and aim with the right. Use the [WASD button table](Setup.md#keyboard-and-mouse-games) to match your game. Choose **Desktop → Use desktop** to return.
 - **RAMPAGE.** For KeysGame developers running the local KWLive service, Start requests Play in the editor. A jumps, B crouches, L3 sprints and Select changes cameras. Hold Start for 1.1 seconds to request Stop.
 
 See [Steam Input layouts](Setup.md#build-a-steam-input-layout) and [controller tricks](Setup.md#controller-secrets) for travel lock, outer-ring sprint and gyro aiming.
