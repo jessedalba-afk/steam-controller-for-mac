@@ -72,15 +72,15 @@ enum Physical:String,CaseIterable,Codable {
         case .board:
             captions=[.a:"Type selection",.b:"Dismiss keyboard",.x:"Backspace",.y:"Space",.start:"Return",.select:"Tab",.steam:"Mission Control",.center:"Dictation / quick launch",.lb:"Shift",.rb:"Symbols",.rt:"Caret right",.lt:"Caret left",.l3:"Caps Lock",.r3:"Caps Lock",.leftPad:"Type left selection",.rightPad:"Type right selection",.l4:"Copy",.l5:"Paste"]
         case .game:
-            captions=[.a:"Space",.b:"Escape",.x:"R",.y:"E",.start:"Escape / stop RAMPAGE",.select:"Tab",.steam:"Mission Control",.center:"Dictation / quick launch",.lb:"Q",.rb:"F",.rt:"Click and drag",.lt:"Right-click",.l3:"Shift",.r3:"C",.leftPad:"Right-click",.rightPad:"Click and drag",.l4:"Shift",.l5:"C"]
+            captions=[.a:"Space",.b:"Escape",.x:"R",.y:"E",.start:"Escape / stop RAMPAGE",.select:"Tab",.steam:"Release game",.center:"Toggle voice (T)",.lb:"Q",.rb:"F",.rt:"Fire / left click",.lt:"Aim / right click",.l3:"Shift",.r3:"C",.leftPad:"Shift",.rightPad:"C",.l4:"Shift",.l5:"C"]
         }
         return captions[self] ?? rawValue
     }
 }
 enum BindingAction:Equatable,Codable {
-    case button(Physical), off, extra(Extra)
+    case button(Physical), off, extra(Extra), gameKey(GameKey)
     func title(_ profile:Profile)->String {
-        switch self {case .off:return "Unassigned";case .button(let b):return b.title(profile);case .extra(let a):return a.rawValue}
+        switch self {case .gameKey(let k):return k.rawValue;case .off:return "Unassigned";case .button(let b):return b.title(profile);case .extra(let a):return a.rawValue}
     }
 }
 enum Extra:String,Codable,CaseIterable {
@@ -129,7 +129,7 @@ struct Bindings:Codable,Equatable {
         for key in overrides.keys {key.clear(&result)}
         for (key,target) in overrides where key.held(raw) {
             switch target {
-            case .off:break
+            case .off,.gameKey:break
             case .button(let button):
                 if swap && (button == .start || button == .select) { (button == .start ? Physical.select:.start).apply(&result) }
                 else {button.apply(&result)}

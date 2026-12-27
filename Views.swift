@@ -1,8 +1,9 @@
 import IOKit.hid
 import SwiftUI
+import GameController
 import ServiceManagement
 
-let guideAccent = Color(white:0.95)
+let guideAccent = Color(red:0.41,green:0.82,blue:1.0)
 // Distinguish simultaneous touches by color as well as L/R labels.
 private let leftColor = Color(red:0.55,green:0.75,blue:1)
 private let rightColor = Color(red:1,green:0.76,blue:0.42)
@@ -138,7 +139,7 @@ struct Deck:View {
                     }
                     Spacer()
                     Divider().frame(height:19)
-                    Text(browsing ? "Right stick ↑↓ suggestions   •   Start to go":topHint).lineLimit(1).minimumScaleFactor(0.8).font(.system(size:16,weight:.medium))
+                    Text(browsing ? "D-pad to navigate   •   Start to go":topHint).lineLimit(1).minimumScaleFactor(0.8).font(.system(size:16,weight:.medium))
                         .foregroundStyle(style.isGlass ? style.ink.opacity(0.87):Color.secondary)
                 }
                 Button {o.change(o.returnLayer)} label:{
@@ -236,13 +237,13 @@ struct Tile:View {
     }
 }
 
-private enum GuideColors {
-    static let background = Color(white:0.095)
-    static let sidebar = Color(white:0.075)
-    static let panel = Color(white:0.137)
-    static let secondary = Color(white:0.73)
+enum GuideColors {
+    static let background = Color(red:0.055,green:0.074,blue:0.103)
+    static let sidebar = Color(red:0.043,green:0.057,blue:0.083)
+    static let panel = Color(red:0.105,green:0.133,blue:0.178)
+    static let secondary = Color(red:0.672,green:0.735,blue:0.813)
     static let border = Color.white.opacity(0.105)
-    static let cool = Color(white:0.84)
+    static let cool = Color(red:0.64,green:0.60,blue:1)
 }
 
 struct GuideCard<Content:View>:View {
@@ -252,8 +253,8 @@ struct GuideCard<Content:View>:View {
         VStack(alignment:.leading,spacing:14) {content}
             .frame(maxWidth:.infinity,alignment:.leading)
             .padding(18)
-            .background(GuideColors.panel,in:RoundedRectangle(cornerRadius:11,style:.continuous))
-            .overlay(RoundedRectangle(cornerRadius:11,style:.continuous).strokeBorder(GuideColors.border))
+            .background(LinearGradient(colors:[GuideColors.panel,GuideColors.panel.opacity(0.72)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:14,style:.continuous))
+            .overlay(RoundedRectangle(cornerRadius:14,style:.continuous).strokeBorder(GuideColors.border))
     }
 }
 
@@ -294,7 +295,7 @@ private struct GuideButton:ButtonStyle {
     }
 }
 
-private struct GuideNote:View {
+struct GuideNote:View {
     let text:String
     init(_ text:String) {self.text=text}
     var body:some View {
@@ -432,15 +433,17 @@ private struct GuideTab:View {
     var body:some View {
         Button(action:action) {
             HStack(spacing:10) {
-                Image(systemName:icon).font(.system(size:15,weight:.medium)).frame(width:20).foregroundStyle(selected ? Color.white:GuideColors.secondary)
+                Image(systemName:icon).font(.system(size:15,weight:.medium)).frame(width:20).foregroundStyle(selected ? guideAccent:GuideColors.secondary)
                 Text(title).font(.system(size:14,weight:selected ? .semibold:.medium))
                 Spacer()
                 if attention {Circle().fill(.orange).frame(width:7,height:7)}
             }
             .padding(.horizontal,12)
             .frame(height:35)
-            .foregroundStyle(selected ? guideAccent:hovering ? .white:Color.white.opacity(0.77))
-            .background(selected ? Color.white.opacity(0.14):.white.opacity(hovering ? 0.06:0),in:RoundedRectangle(cornerRadius:7))
+            .foregroundStyle(selected ? Color.white:hovering ? .white:Color.white.opacity(0.80))
+            .background(selected ? guideAccent.opacity(0.14):.white.opacity(hovering ? 0.06:0),in:RoundedRectangle(cornerRadius:9))
+            .overlay(alignment:.leading) {if selected {Capsule().fill(guideAccent).frame(width:3,height:18)}}
+            .animation(.easeOut(duration:0.13),value:selected)
             .contentShape(Rectangle())
         }.buttonStyle(.plain).onHover{hovering=$0}
             .accessibilityAddTraits(selected ? .isSelected:[])
@@ -453,7 +456,7 @@ enum Creator {
 }
 
 private enum SettingsTab:String,CaseIterable {
-    case general="General", motion="Pointer & haptics", profiles="Profiles", capture="Capture", feedback="Feedback"
+    case general="General", games="Games", motion="Pointer & haptics", profiles="Profiles", capture="Capture", feedback="Feedback"
 }
 
 struct ControllerFeedback {
@@ -461,7 +464,7 @@ struct ControllerFeedback {
     let topic:String
     let text:String
     var message:String {text.trimmingCharacters(in:.whitespacesAndNewlines)}
-    var version:String {Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0.0.1"}
+    var version:String {Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0.0.2"}
     var report:String {"Steam Controller for Mac \(version) · \(topic)\n\n\(message)"}
     var issueURL:URL? {
         guard !message.isEmpty else {return nil}
@@ -484,7 +487,7 @@ private struct FeedbackSettings:View {
         GuideGroup("Send feedback to Jesse",icon:"bubble.left.and.bubble.right") {
             Picker("Topic",selection:$topic) {
                 ForEach(ControllerFeedback.topics,id:\.self) {Text($0).tag($0)}
-            }.pickerStyle(.segmented).labelsHidden().tint(Color(white:0.42))
+            }.pickerStyle(.segmented).labelsHidden().tint(guideAccent.opacity(0.32))
             GuideNote(topic == "Bug report" ? "Which button did you press? Include the app, what happened and what you expected.":"What would make the controller easier or more fun to use?")
             TextEditor(text:$draft)
                 .font(.system(size:15)).scrollContentBackground(.hidden).padding(8)
@@ -598,7 +601,7 @@ struct Guide:View {
     private let details=[
         "Your Mac shortcuts and live controller.",
         "Choose a layout and theme.",
-        "Switch between desktop controls and gameplay.",
+        "Choose who handles input and when to switch.",
         "Move between your Mac and iPad with Universal Control.",
         "Manage your controller and saved setups.",
         "Set up access on this Mac.",
@@ -611,7 +614,7 @@ struct Guide:View {
     private var battery:Int? {connected ? o.hid.battery:nil}
     private var linkColor:Color {
         if !o.permissionsOK {return .orange}
-        return connected ? guideAccent:GuideColors.secondary
+        return connected ? Color(red:0.33,green:0.90,blue:0.68):GuideColors.secondary
     }
     var body:some View {
         if o.showSetup {
@@ -624,54 +627,82 @@ struct Guide:View {
     }
 
     private var dashboard:some View {
-        HStack(spacing:0) {
-            sidebar
-            Rectangle().fill(GuideColors.border).frame(width:1)
-            VStack(spacing:0) {
-                HStack(alignment:.center,spacing:12) {
-                    VStack(alignment:.leading,spacing:5) {
-                        Text(titles[page]).font(.system(size:24,weight:.semibold)).accessibilityAddTraits(.isHeader)
-                        if page == 0 && connected {
-                            HStack(spacing:6) {
-                                Image(systemName:o.iPadTarget ? "ipad":"desktopcomputer").accessibilityHidden(true)
-                                Text(o.layer == .desk ? (o.iPadTarget ? "Controlling iPad":"Controlling Mac"):o.sessionLabel)
-                                Text("·")
-                                Text(o.transport)
-                            }.font(.system(size:13,weight:.medium)).foregroundStyle(GuideColors.secondary)
-                        } else {GuideNote(details[page])}
-                    }
-                    Spacer(minLength:6)
-                    toolbar
-                }.padding(.horizontal,27).padding(.top,21).padding(.bottom,16)
-                if page == 4 {
-                    Picker("Settings section",selection:$settingsTab) {
-                        ForEach(SettingsTab.allCases,id:\.self) {Text($0.rawValue).tag($0)}
-                    }.pickerStyle(.segmented).tint(Color(white:0.42)).labelsHidden()
-                        .padding(.horizontal,27).padding(.bottom,18)
-                }
-                ScrollView {
-                    VStack(alignment:.leading,spacing:20) {
-                        if !o.permissionsOK && page != 5 {
-                            HStack {
-                                Label("Controller access needed",systemImage:"exclamationmark.triangle.fill").foregroundStyle(.orange)
-                                Spacer()
-                                Button("Set up"){o.page=5}.buttonStyle(GuideButton())
-                            }
-                        }
-                        content
-                    }
-                    .frame(maxWidth:900,alignment:.leading)
-                    .frame(maxWidth:.infinity)
-                    .padding(.horizontal,27).padding(.top,1).padding(.bottom,28)
-                }.id(page == 4 ? settingsTab.rawValue:titles[page])
-            }.background(GuideColors.background)
+        // Content with a wide ideal size must never resize or offset navigation.
+        GeometryReader { bounds in
+            HStack(spacing:0) {
+                sidebar(compact:bounds.size.height < 605)
+                    .frame(width:218,height:bounds.size.height,alignment:.topLeading)
+                    .background(GuideColors.sidebar).clipped()
+                Rectangle().fill(GuideColors.border).frame(width:1)
+                detailPane
+                    .frame(width:max(0,bounds.size.width-219),height:bounds.size.height,alignment:.topLeading)
+                    .clipped()
+            }
         }
         .frame(minWidth:860,idealWidth:930,maxWidth:.infinity,minHeight:550,idealHeight:664,maxHeight:.infinity)
         .font(.system(size:14)).foregroundStyle(Color.white.opacity(0.94))
-        .preferredColorScheme(.dark).tint(Color(white:0.72)).toggleStyle(.switch)
+        .preferredColorScheme(.dark).tint(Color(red:0.10,green:0.55,blue:0.87)).toggleStyle(.switch)
     }
-    private var sidebar:some View {
-        VStack(alignment:.leading,spacing:2) {
+    private var detailPane:some View {
+        VStack(spacing:0) {
+            HStack(alignment:.center,spacing:12) {
+                VStack(alignment:.leading,spacing:5) {
+                    Text(titles[page]).font(.system(size:25,weight:.bold,design:.rounded)).accessibilityAddTraits(.isHeader)
+                    if page == 0 && connected {
+                        HStack(spacing:6) {
+                            Image(systemName:o.iPadTarget ? "ipad":"desktopcomputer").accessibilityHidden(true)
+                            Text(o.layer == .desk ? (o.iPadTarget ? "Controlling iPad":"Controlling Mac"):o.sessionLabel)
+                            Text("·")
+                            Text(o.transport)
+                        }.font(.system(size:13,weight:.medium)).foregroundStyle(GuideColors.secondary)
+                    } else {GuideNote(details[page])}
+                }
+                Spacer(minLength:6)
+                toolbar
+            }.padding(.horizontal,27).padding(.top,21).padding(.bottom,16)
+            if page == 4 {
+                settingsNavigation.padding(.horizontal,27).padding(.bottom,18)
+            }
+            ScrollView {
+                VStack(alignment:.leading,spacing:20) {
+                    if !o.permissionsOK && page != 5 {
+                        HStack {
+                            Label("Controller access needed",systemImage:"exclamationmark.triangle.fill").foregroundStyle(.orange)
+                            Spacer()
+                            Button("Set up"){o.page=5}.buttonStyle(GuideButton())
+                        }
+                    }
+                    content
+                }
+                .frame(maxWidth:900,alignment:.leading)
+                .frame(maxWidth:.infinity)
+                .padding(.horizontal,27).padding(.top,1).padding(.bottom,28)
+            }.id(page == 4 ? settingsTab.rawValue:titles[page])
+        }.background(LinearGradient(colors:[Color(red:0.088,green:0.127,blue:0.18),GuideColors.background,GuideColors.background],startPoint:.topLeading,endPoint:.bottomTrailing))
+    }
+
+    private var settingsNavigation:some View {
+        HStack(spacing:2) {
+            ForEach(SettingsTab.allCases,id:\.self) { tab in
+                let active = settingsTab == tab
+                Button {settingsTab=tab} label:{
+                    Text(tab.rawValue)
+                        .font(.system(size:12,weight:.semibold))
+                        .lineLimit(1).minimumScaleFactor(0.85)
+                        .foregroundStyle(active ? Color.white:GuideColors.secondary)
+                        .frame(minWidth:0,maxWidth:.infinity,minHeight:30)
+                        .background(active ? guideAccent.opacity(0.19):Color.clear,in:RoundedRectangle(cornerRadius:7))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .frame(width:tab == .motion ? 124:nil)
+                .accessibilityAddTraits(active ? .isSelected:[])
+            }
+        }.padding(3).background(.white.opacity(0.055),in:RoundedRectangle(cornerRadius:10))
+            .accessibilityElement(children:.contain).accessibilityLabel("Settings section")
+    }
+    private func sidebar(compact:Bool)->some View {
+        VStack(alignment:.leading,spacing:compact ? 0:2) {
             HStack(spacing:7) {
                 if let art=Bundle.main.image(forResource:"ControllerMark") {
                     Image(nsImage:art).resizable().scaledToFit()
@@ -679,14 +710,14 @@ struct Guide:View {
                 }
                 VStack(alignment:.leading,spacing:2) {
                     Text("Steam Controller").font(.system(size:14,weight:.semibold)).fixedSize()
-                    Text("for Mac").font(.system(size:12,weight:.medium)).foregroundStyle(GuideColors.secondary)
+                    Text("for Mac   ·   0.0.2").font(.system(size:11,weight:.medium)).foregroundStyle(GuideColors.secondary)
                 }
-            }.padding(.leading,2).padding(.bottom,12)
+            }.padding(.leading,2).padding(.bottom,compact ? 4:12)
             ForEach(Orbit.pages,id:\.self) {i in
                 if i==8 || i==7 {
-                    Text(i==8 ? "Customize":"System")
-                        .font(.system(size:11,weight:.semibold)).foregroundStyle(GuideColors.secondary)
-                        .padding(.leading,12).padding(.top,12).padding(.bottom,3)
+                    Text(i==8 ? "CUSTOMIZE":"SYSTEM").tracking(1.1)
+                        .font(.system(size:10,weight:.semibold)).foregroundStyle(GuideColors.secondary)
+                        .padding(.leading,12).padding(.top,compact ? 5:12).padding(.bottom,3)
                 }
                 GuideTab(icon:symbols[i],title:titles[i],selected:page==i,attention:i==5 && !o.permissionsOK) {o.page=i}
                     .accessibilityIdentifier("OrbitSidebarItem")
@@ -695,7 +726,7 @@ struct Guide:View {
             ViewThatFits(in:.vertical) {
                 VStack(alignment:.leading,spacing:14) {
                     HStack(spacing:6) {
-                        Text("MADE BY JESSE DALBA")
+                        Text("JESSE DALBA")
                             .font(.system(size:10,weight:.semibold)).tracking(1.15)
                             .foregroundStyle(GuideColors.secondary)
                     }
@@ -714,10 +745,11 @@ struct Guide:View {
                         .foregroundStyle(battery<20 ? .orange:guideAccent).accessibilityHidden(true)
                     Text("\(battery)%").monospacedDigit().font(.system(size:12))
                 }
-            }.help(o.status).padding(.vertical,11).padding(.horizontal,8)
+            }.help(o.status).padding(.vertical,10).padding(.horizontal,10)
+                .frame(maxWidth:.infinity,alignment:.leading).background(linkColor.opacity(0.08),in:RoundedRectangle(cornerRadius:10))
         }
-        .padding(.horizontal,14).padding(.vertical,16)
-        .frame(width:218).background(GuideColors.sidebar)
+        .padding(.horizontal,14).padding(.vertical,compact ? 8:16)
+        .frame(width:218,alignment:.leading)
     }
     @ViewBuilder private var toolbar:some View {
         switch page {
@@ -729,8 +761,8 @@ struct Guide:View {
             else {modeButton(.board,"Open keyboard",icon:"keyboard")}
         case 1: modeButton(.board,"Open keyboard",icon:"keyboard")
         case 2:
-            modeButton(.play,"WASD",icon:"keyboard",primary:false)
-            modeButton(.steam,"Game",icon:"gamecontroller")
+            modeButton(.steam,"Native",icon:"gamecontroller")
+            modeButton(.play,"Mapped",icon:"keyboard",primary:false)
         case 3:
             if o.layer == .ipad {modeButton(.desk,"Use desktop",icon:"desktopcomputer")}
             else {modeButton(.ipad,"Use iPad",icon:"ipad",primary:false)}
@@ -752,6 +784,10 @@ struct Guide:View {
                 NSApp.keyWindow?.orderOut(nil)
                 NSApp.deactivate()
                 DispatchQueue.main.asyncAfter(deadline:.now()+0.15){o.change(mode)}
+            } else if mode == .desk && (o.controllerModeOn || o.layer == .play) {
+                o.leaveGame(sendEscape:false)
+            } else if mode == .steam {
+                o.useNativeController()
             } else {o.change(mode)}
         } label:{
             Label(active ? "Active":title,systemImage:active ? "checkmark":icon)
@@ -824,7 +860,8 @@ struct Guide:View {
                             ("Steam + left pad","Swipe left or right to seek in the focused video."),
                             ("Steam + right pad","Slide up or down for Mac volume."),
                             ("Start + Select","Tap for a screenshot. Hold for 0.8 seconds to record. Press both again to stop."),
-                            ("All four rear buttons","Show the controller cheat sheet.")
+                            ("All four rear buttons","Show the controller cheat sheet."),
+                            ("Rear buttons + Start + Select","Press all six together to switch between Controller and Desktop.")
                         ]).padding(.top,10)
                     }
                 }
@@ -873,7 +910,7 @@ struct Guide:View {
                     GuideNote(o.permissionsOK ? "Turn on the controller and check Bluetooth.":"Enable both permissions to begin.")
                 } else if o.layer == .steam || o.layer == .play {
                     Text(o.sessionLabel).font(.title3.bold())
-                    GuideNote(o.layer == .steam ? "The game has control. Hold Start + Select + B for one second to return to Desktop.":"Move with the left stick and aim with the right.")
+                    GuideNote(o.layer == .steam ? "The game has control. Press Steam to return to Desktop.":"Move with the left stick and aim with the right.")
                 } else {
                     functionRow("cursorarrow","Right side","Point and click")
                     functionRow("arrow.up.arrow.down","Left side",ipad ? "Swipe and scroll":"Scroll")
@@ -894,11 +931,11 @@ struct Guide:View {
             Picker("Keyboard options",selection:$keyboardHelp) {
                 Text("Appearance").tag(false)
                 Text("How to type").tag(true)
-            }.labelsHidden().pickerStyle(.segmented).tint(Color(white:0.42))
+            }.labelsHidden().pickerStyle(.segmented).tint(guideAccent.opacity(0.32))
             if keyboardHelp {
                 GuideCard {
                     Label("Two ways to type",systemImage:"hand.tap").font(.headline).foregroundStyle(guideAccent)
-                    GuideNote("Point with both trackpads and press to type. Use the D-pad or left stick for one highlighted key. Rest a thumb on a pad for 0.4 seconds to switch back.")
+                    GuideNote("Point with both trackpads and press to type. Use the D-pad to highlight a key. The left stick scrolls. Rest a thumb on a pad for 0.4 seconds to switch back.")
                     Divider()
                     GuideMappings(rows:[
                         ("A or R4 / B or R5","Type the highlighted key or dismiss the keyboard."),
@@ -906,7 +943,7 @@ struct Guide:View {
                         ("LB / RB","Shift one letter or switch symbols."),
                         ("L3 or R3","Toggle Caps Lock."),
                         ("L4 / L5","Copy or paste."),
-                        ("Right stick","Move the caret through text."),
+                        ("Left stick","Scroll without changing text."),
                         ("LT / RT","Step back or forward one character."),
                         ("Select / Start","Tab or Enter. Keep typing after either key.")
                     ])
@@ -937,7 +974,7 @@ struct Guide:View {
                     HStack(spacing:20) {
                         Picker("Layout",selection:$o.layout) {
                             ForEach(Layout.allCases,id:\.self) {Text($0.rawValue).tag($0)}
-                        }.pickerStyle(.segmented).tint(Color(white:0.42))
+                        }.pickerStyle(.segmented).tint(guideAccent.opacity(0.32))
                         Spacer(minLength:4)
                         Toggle("Compact",isOn:$o.compact).fixedSize()
                     }
@@ -961,16 +998,52 @@ struct Guide:View {
         }.frame(height:225).frame(maxWidth:.infinity)
             .background(Color.black.opacity(0.16),in:RoundedRectangle(cornerRadius:15))
     }
+    private var overrideCard:some View {
+        GuideCard {
+            GuideToggle("Override Steam",isOn:$o.priorityInput,symbol:"shield.lefthalf.filled")
+            GuideNote(o.priorityInput ? "Reserves your Steam Controller on the desktop. Other controllers keep their own Steam shortcuts while it’s reserved." : "Both apps can receive input. If you see double clicks or scrolling, enable Override Steam.")
+            if o.priorityInput && connected {
+                let status = o.layer == .steam || o.iPadTarget || o.sharingForLaunch ? "Paused for native input" :
+                    o.hid.exclusive ? (o.steamDesktop.shared ? "Controller reserved · Steam shortcuts shared":"Controller reserved") :
+                    (o.status.contains("Shared input") ? "Shared input · toggle to retry":"Waiting for access")
+                Label(status,
+                      systemImage:"waveform.path.ecg")
+                    .font(.system(size:12,weight:.semibold))
+                    .foregroundStyle(o.hid.exclusive && !o.steamDesktop.shared ? guideAccent:Color.orange)
+            }
+        }
+    }
     private var gamingPage:some View {
         VStack(alignment:.leading,spacing:18) {
+            GuideCard {
+                HStack(spacing:12) {
+                    Label(o.controllerModeOn ? "Controller mode":o.layer == .play ? "Mapped controls":"Desktop mode",systemImage:o.controllerModeOn ? "gamecontroller.fill":"computermouse")
+                        .font(.system(size:16,weight:.semibold))
+                    Spacer()
+                    Button(o.controllerModeOn ? "Use desktop":"Use controller") {
+                        if o.permissionsOK {o.toggleControllerMode()} else {o.page=5}
+                    }.buttonStyle(GuideButton(primary:true))
+                }
+                HStack(spacing:5) {
+                    ForEach([Physical.l4,.l5,.r4,.r5,.start,.select],id:\.self) { key in
+                        KeyToken(key.name)
+                            .background(o.switchButtons & key.bit != 0 ? guideAccent.opacity(0.38):Color.clear,in:RoundedRectangle(cornerRadius:6))
+                    }
+                }
+                GuideNote("Press all six together and release. Repeat for Desktop. Steam sends Escape.")
+                GuideToggle("Map all controls in games",isOn:$o.mapAllControls)
+                GuideNote(o.mapAllControls ? "The six-button switch maps all controls to keyboard and mouse in games without native support. Obelisk and Steam can read the controller directly." : "The six-button switch gives the game direct access to the physical controller. The game must support it.")
+            }
             Picker("Gaming options",selection:$bindings) {
-                Text("Automatic switching").tag(false)
-                Text("WASD controls").tag(true)
-            }.labelsHidden().pickerStyle(.segmented).tint(Color(white:0.42))
+                Text("Game settings").tag(false)
+                Text("Mapped keys").tag(true)
+            }.labelsHidden().pickerStyle(.segmented).tint(guideAccent.opacity(0.32))
             if bindings {
                 GuideCard {
                     GuideMappings(rows:[
-                        ("Left / right stick","Move with WASD and aim with the mouse."),
+                        ("Sticks or pads",o.gamePadMode == .split ? "Move on the left and aim on the right." : "Move with the left stick. Aim with either pad or the right stick."),
+                        ("Steam","Release cursor. Click the game to resume."),
+                        ("•••","Toggle voice chat with T."),
                         ("A or R4 / B or R5","Jump or send Escape."),
                         ("X / Y","R / E"),
                         ("LT / RT","Right-click or left-click."),
@@ -982,28 +1055,81 @@ struct Guide:View {
                 }
             } else {
                 GuideCard {
-                    GuideToggle("Steam games",isOn:$o.steamAuto,symbol:"gamecontroller.fill")
-                    GuideNote("Hand off the controller when a Steam game opens. Desktop controls return when you switch to a Mac app.")
-                    Divider()
-                    GuideToggle("RAMPAGE",isOn:$o.rampageAuto,symbol:"play.rectangle.fill")
-                    GuideNote("Press Start in the KeysGame editor to play. Hold Start for 1.1 seconds to stop the session.")
-                    HStack(spacing:18) {
-                        Label("A   Jump",systemImage:"arrow.up").foregroundStyle(guideAccent)
-                        Text("B   Crouch")
-                        Text("L3   Sprint")
-                        Text("Select   Camera")
-                    }.font(.system(size:13,weight:.medium))
+                    HStack {
+                        Label("Game trackpads",systemImage:"circle.grid.cross").font(.headline)
+                        Spacer()
+                        Picker("Game trackpads",selection:$o.gamePadMode) {
+                            Text("Left + right sticks").tag(GamePadMode.split)
+                            Text("Both → right stick").tag(GamePadMode.bothRight)
+                        }.labelsHidden().pickerStyle(.segmented).frame(maxWidth:310)
+                    }
+                    GuideNote(o.gamePadMode == .split ? "Hold forward on the left pad to keep moving. Aim on the right. Lift to return to the sticks." : "Aim with either pad. The right pad takes priority when you touch both. Use the left stick to move.")
+                    GuideToggle("Feel ticks while sliding",isOn:$o.texture).disabled(o.strength==0)
+                    GuideNote("Applies to this app’s pad mappings. Native Steam Input uses the game’s own layout.")
                 }
                 GuideCard {
+                    GuideToggle("Override Steam",isOn:$o.priorityInput,symbol:"shield.lefthalf.filled")
+                    GuideNote("Reserve the controller for Desktop and mapped games. Native mode shares it with the game or Steam Input.")
+                    Divider()
+                    HStack {
+                        Text("Obelisk").font(.headline)
+                        Spacer()
+                        Button("Open with Steam Controller") {o.openObeliskForController()}
+                            .buttonStyle(GuideButton()).disabled(o.launchingObelisk)
+                    }
+                    GuideToggle("Use Obelisk’s gamepad support",isOn:$o.allowNativeObelisk)
+                    if o.allowNativeObelisk {
+                        GuideToggle("Start Obelisk games in Controller mode",isOn:$o.startObeliskController)
+                        GuideNote("Obelisk reads A, B, X, Y, the D-pad, both sticks and triggers directly. Steam returns to Desktop. For Player 1, close Obelisk first and use Open with Steam Controller.")
+                    } else {
+                        GuideNote("Use the six-button switch with Map all controls on to send keys and mouse movement instead.")
+                    }
+                    if !o.obeliskLaunchNote.isEmpty {GuideNote(o.obeliskLaunchNote)}
+                    GuideToggle("Obelisk trackpads in native mode",isOn:$o.padSupplement)
+                    GuideNote(o.gamePadMode == .split ? "When the game captures the cursor, the left pad holds movement keys and the right pad controls mouse aim. Turn off for gamepad-only input." : "With the cursor captured, either pad controls mouse aim. The left stick stays available to move.")
+                }
+                GuideGroup("Automatic switching",icon:"arrow.left.arrow.right") {
+                    GuideToggle("Switch when a game captures the cursor",isOn:$o.automaticGames)
+                    if !o.automaticGames {GuideNote("Enter and leave Controller mode with the six-button switch.")}
+                    if o.automaticGames {
+                        Divider()
+                        HStack(spacing:24) {
+                            GuideToggle("Steam games",isOn:$o.steamAuto,symbol:"gamecontroller.fill")
+                            GuideToggle("Obelisk",isOn:o.gameSwitch(.obelisk),symbol:"diamond.fill")
+                        }
+                        Divider()
+                        HStack(spacing:24) {
+                            GuideToggle("CrossOver",isOn:o.gameSwitch(.crossover),symbol:"arrow.triangle.swap")
+                            GuideToggle("Minecraft",isOn:o.gameSwitch(.minecraft),symbol:"cube.fill")
+                        }
+                        Divider()
+                        HStack(spacing:24) {
+                            GuideToggle("Browser games",isOn:$o.browserAuto,symbol:"globe")
+                            GuideToggle("Other Mac games",isOn:o.gameSwitch(.other),symbol:"macwindow")
+                        }
+                        Divider()
+                        GuideToggle("Rampage/Unreal",isOn:$o.rampageAuto,symbol:"play.rectangle.fill")
+                        GuideNote("Press Play in editor")
+                    }
+                }
+                GuideGroup("Layouts",icon:"slider.horizontal.3") {
+                    GuideToggle("Read downloaded Steam layouts",isOn:$o.readLayouts)
+                    GuideNote("Your bindings in Controls → WASD take priority over imported keys.")
+                    if o.automaticGames {
+                        Divider()
+                        GuideToggle("Try Xbox if no layout matches",isOn:$o.preferXbox)
+                        GuideNote("Use gamepad support when available. Other games fall back to keyboard and mouse if macOS blocks the virtual controller.")
+                        if o.preferXbox {
+                            Divider()
+                            GuideToggle("Native Steam Input in Steam games",isOn:$o.allowNativeSteam)
+                            if o.allowNativeSteam {GuideNote("Steam handles game controls and both pads. Turn off Guide Button Focuses Steam in Steam’s controller settings to prevent it taking focus.")}
+                        }
+                    }
+                    Divider()
                     GuideToggle("Swap Start and Select",isOn:$o.swapMenu)
-                    GuideNote("Use this if the two small menu buttons are reversed.")
                 }
             }
-            HStack(spacing:7) {
-                KeyToken("Start");Text("+");KeyToken("Select");Text("+");KeyToken("B")
-                Text("Hold for one second to switch game mode.").foregroundStyle(GuideColors.secondary)
-            }
-            if o.layer == .play || o.layer == .steam {modeButton(.desk,"Use desktop",icon:"desktopcomputer")}
+
         }
     }
     private var ipadPage:some View {
@@ -1012,7 +1138,7 @@ struct Guide:View {
                 GuideToggle("Cross to iPad automatically",isOn:$o.autoCross,symbol:"ipad")
                 Picker("Mac edge",selection:$o.crossingEdge) {
                     ForEach(CrossingEdge.allCases,id:\.self) {Text($0.rawValue).tag($0)}
-                }.pickerStyle(.segmented).tint(Color(white:0.42)).disabled(!o.autoCross)
+                }.pickerStyle(.segmented).tint(guideAccent.opacity(0.32)).disabled(!o.autoCross)
                 HStack(spacing:11) {
                     Circle().fill(o.bridgeStatus == .ready ? guideAccent:.orange).frame(width:7,height:7)
                     Text(o.bridgeStatus == .ready ? (o.remoteFocus ? "iPad has keyboard focus":"iPad helper ready"):o.bridgeStatus.label)
@@ -1119,7 +1245,7 @@ struct Guide:View {
                         Text("Close window").tag(0)
                         Text("Home").tag(1)
                         Text("Swipe assist").tag(2)
-                    }.pickerStyle(.segmented).tint(Color(white:0.42))
+                    }.pickerStyle(.segmented).tint(guideAccent.opacity(0.32))
                     if o.swipeInstead {GuideNote("After tapping Steam, swipe down past the bottom edge twice with the right pad.")}
                 }
                 DisclosureGroup("App Switcher",isExpanded:$cardSettings) {
@@ -1127,7 +1253,7 @@ struct Guide:View {
                         GuideNote("Hold Steam for open apps. Aim at a card and swipe up on the left pad, or tap Steam. To clear several, hold Start and pause over each card in turn. Release to stop. B leaves the switcher.")
                         Picker("Card gesture",selection:$o.cardSwipe) {
                             ForEach(CardSwipe.allCases,id:\.self) {Text($0.rawValue).tag($0)}
-                        }.pickerStyle(.segmented).tint(Color(white:0.42)).disabled(!o.protectPages)
+                        }.pickerStyle(.segmented).tint(guideAccent.opacity(0.32)).disabled(!o.protectPages)
                         if o.protectPages {
                             GuideNote(o.cardSwipe.hint)
                             GuideNote(o.cardSwipe == .scroll || o.cardSwipe == .reverse
@@ -1185,6 +1311,7 @@ struct Guide:View {
     @ViewBuilder private var settingsPage:some View {
         switch settingsTab {
         case .general: generalSettings
+        case .games: gamingPage
         case .motion: motionSettings
         case .profiles: GuideGroup("Profiles and backups",icon:"person.crop.square.stack") {ProfileTools(o:o)}
         case .capture: CaptureSettings(capture:o.capture)
@@ -1237,9 +1364,11 @@ struct Guide:View {
                 Divider()
                 GuideNote("Click the controller icon in the menu bar to check the battery. Alerts appear at 15% and 5%.")
             }
+            overrideCard
             GuideCard {
                 GuideToggle("Open the keyboard for controller clicks in text fields",isOn:$o.auto)
-                GuideToggle("Ask to clear text after a two-second shake",isOn:$o.shakeEnabled)
+                GuideToggle("Motion gestures",isOn:$o.shakeEnabled,symbol:"gyroscope")
+                GuideNote(o.shakeEnabled ? "Shake for two seconds to ask before clearing text. Gyro aiming stays off." : "Gyro aiming and shake gestures are off in this app. Native Steam Input uses its own settings.")
                 GuideToggle("Start at login",isOn:$login)
                     .onChange(of:login) { _,value in
                         do {
@@ -1257,14 +1386,14 @@ struct Guide:View {
             let version=Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String
             HStack(spacing:16) {
                 VStack(alignment:.leading,spacing:4) {
-                    Text("Steam Controller for Mac   ·   \(version ?? "0.0.1")").font(.system(size:13,weight:.semibold))
+                    Text("Steam Controller for Mac   ·   \(version ?? "0.0.2")").font(.system(size:13,weight:.semibold))
                     GuideNote("Made by Jesse Dalba")
                 }
                 Spacer()
                 HStack(spacing:16) {
                     Link(destination:Creator.support) {
-                        Label("Support THE KEYS",systemImage:"heart")
-                    }.help("Support Jesse’s game on GoFundMe").accessibilityLabel("Support THE KEYS on GoFundMe")
+                        Label("Support Florida Man",systemImage:"heart")
+                    }.help("Support Florida Man on GoFundMe").accessibilityLabel("Support Florida Man on GoFundMe")
                     Link(destination:Creator.donate) {
                         Label("Support the programmer",systemImage:"arrow.up.right")
                     }.help("Open Cash App for $JesseDalba").accessibilityLabel("Support the programmer on Cash App")
@@ -1364,6 +1493,7 @@ struct Guide:View {
     private var testPage:some View {
         let p=o.sample
         return VStack(alignment:.leading,spacing:16) {
+            GameComparisonCard(o:o)
             GuideCard {
                 HStack(spacing:16) {
                     VStack(alignment:.leading,spacing:11) {
@@ -1382,6 +1512,7 @@ struct Guide:View {
                     ProgressView(value:min(1,Double(p.rt)/32767));Text("RT")
                 }.font(.system(size:12,weight:.semibold))
             }
+            GuideCard {XboxReference(steam:p.gameAxes(dead:o.dead,mode:o.gamePadMode),connected:o.live,mode:o.gamePadMode)}
             GuideCard {inputIndicators}
             haptics
         }
@@ -1411,6 +1542,149 @@ struct Guide:View {
             Text(held.isEmpty ? "No buttons held":held.joined(separator:"  ·  "))
                 .lineLimit(1).foregroundStyle(held.isEmpty ? GuideColors.secondary:guideAccent)
                 .font(.system(size:13,weight:.medium))
+        }
+    }
+}
+
+
+private struct GameComparisonCard:View {
+    @ObservedObject var o:Orbit
+    @StateObject private var test=GameComparison()
+    private let axes=["LX","LY","RX","RY","LT","RT"]
+    private var summary:String {
+        let a=test.steam,b=test.xbox
+        guard a.connected && b.connected else {return "Connect both controllers to compare support."}
+        let buttons=(a.supported ^ b.supported).nonzeroBitCount
+        let axes=(a.axisSupport ^ b.axisSupport).nonzeroBitCount
+        if buttons+axes>0 {return "Support differs · \(buttons) buttons · \(axes) axes"}
+        return "Standard button and axis support matches"
+    }
+    var body:some View {
+        GuideCard {
+            HStack {
+                Label("Game input comparison",systemImage:"gamecontroller")
+                    .font(.system(size:16,weight:.semibold)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button(test.running ? "Stop comparison":"Compare controllers") {
+                    if test.running {test.stop();return}
+                    guard o.permissionsOK else {o.page=5;return}
+                    if o.layer != .steam || o.switchedByUser {o.useNativeController()}
+                    test.start()
+                }.buttonStyle(GuideButton(primary:!test.running))
+            }
+            if test.running || test.steam.connected || test.xbox.connected {
+                Text(test.running ? summary:"Last input test").font(.system(size:13,weight:.semibold)).foregroundStyle(guideAccent)
+                HStack(alignment:.top,spacing:14) {
+                    device("Steam Controller",test.steam)
+                    Divider()
+                    device("Xbox",test.xbox)
+                }
+                GuideNote(test.running ? "Press each button, move both sticks and squeeze both triggers. Gold means active, blue means tested, gray means untested and a dash means unsupported." : "These are the last readings before the gamepad reader closed. Start a new comparison to clear them.")
+            } else {
+                GuideNote("Switch to Controller mode to compare the inputs a game can read from each device.")
+            }
+            if !test.status.isEmpty {GuideNote(test.status)}
+        }
+        .onDisappear {if test.running {test.stop()}}
+        .onChange(of:o.layer) {_,layer in if layer != .steam && test.running {test.stop()}}
+        .onReceive(NotificationCenter.default.publisher(for:NSApplication.didResignActiveNotification)) {_ in
+            if test.running {test.stop()}
+        }
+    }
+    private func device(_ title:String,_ r:GameReading)->some View {
+        VStack(alignment:.leading,spacing:8) {
+            HStack {
+                Text(title).font(.system(size:14,weight:.semibold))
+                Spacer()
+                Text(r.connected ? "Slot \(r.slot)":"Offline").foregroundStyle(GuideColors.secondary)
+            }
+            if r.connected {
+                Text(r.name).lineLimit(1).help(r.name).foregroundStyle(GuideColors.secondary)
+                Text("\((r.seen & r.supported).nonzeroBitCount)/\(r.supported.nonzeroBitCount) buttons pressed  ·  \((r.moved & r.axisSupport).nonzeroBitCount)/\(r.axisSupport.nonzeroBitCount) axes moved")
+                    .monospacedDigit().fixedSize(horizontal:false,vertical:true)
+                LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:4),count:5),spacing:4) {
+                    ForEach(GameReading.labels.indices,id:\.self) {i in
+                        control(GameReading.labels[i],i,r.supported,r.buttons,r.seen)
+                    }
+                }
+                LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:4),count:3),spacing:4) {
+                    ForEach(axes.indices,id:\.self) {i in
+                        let value=r.axes[i]
+                        let active:UInt32=abs(value)>0.08 ? 1 << i:0
+                        control(axes[i],i,r.axisSupport,active,r.moved,value:String(format:"%.2f",value))
+                    }
+                }
+                if r.pads>0 {
+                    Text("Pads · \(r.touches.nonzeroBitCount) active · \(r.touchHistory.nonzeroBitCount)/\(r.pads) touched")
+                        .foregroundStyle(GuideColors.secondary)
+                }
+            } else {GuideNote("Waiting for a connection")}
+        }.font(.system(size:12)).frame(maxWidth:.infinity,alignment:.leading)
+    }
+    private func control(_ label:String,_ index:Int,_ support:UInt32,_ live:UInt32,_ history:UInt32,value:String?=nil)->some View {
+        let bit=UInt32(1)<<index
+        let available=support & bit != 0,active=live & bit != 0,seen=history & bit != 0
+        let state = !available ? "Unsupported":active ? "Active":seen ? "Tested":"Untested"
+        let tint:Color = !available ? .clear:active ? rightColor:seen ? guideAccent.opacity(0.22):.white.opacity(0.07)
+        let suffix = available ? (value.map{" "+$0} ?? ""):" –"
+        return Text(label+suffix).font(.system(size:11,weight:.semibold)).monospacedDigit()
+            .lineLimit(1).minimumScaleFactor(0.75)
+            .frame(maxWidth:.infinity,minHeight:23)
+            .foregroundStyle(!available ? GuideColors.secondary:active ? GuideColors.sidebar:seen ? guideAccent:.white)
+            .background(tint,in:RoundedRectangle(cornerRadius:5))
+            .accessibilityLabel(label).accessibilityValue(state+suffix).help(state)
+    }
+}
+
+// Read the physical reference only while Input test is visible. Never claim
+// the Xbox controller, set its handlers or send it haptic commands.
+private struct XboxReference:View {
+    let steam:Pad
+    let connected:Bool
+    let mode:GamePadMode
+    var body:some View {
+        TimelineView(.periodic(from:.now,by:0.12)) { _ in
+            let xbox=GCController.controllers().first {
+                $0.productCategory.localizedCaseInsensitiveContains("xbox") ||
+                $0.vendorName?.localizedCaseInsensitiveContains("xbox") == true
+            }
+            VStack(alignment:.leading,spacing:9) {
+                Label("Compare game controls",systemImage:"gamecontroller").font(.headline)
+                HStack(alignment:.top,spacing:20) {
+                    VStack(alignment:.leading,spacing:7) {
+                        Text("Steam Controller").foregroundStyle(guideAccent)
+                        if connected {
+                            readings("Left",steam.lx,steam.ly,Double(steam.lt)/32767)
+                            readings("Right",steam.rx,steam.ry,Double(steam.rt)/32767)
+                        } else {Text("Waiting for input")}
+                    }.frame(maxWidth:.infinity,alignment:.leading)
+                    VStack(alignment:.leading,spacing:7) {
+                        Text("Xbox reference").foregroundStyle(guideAccent)
+                        if let gp=xbox?.extendedGamepad {
+                            readings("Left",Double(gp.leftThumbstick.xAxis.value),Double(gp.leftThumbstick.yAxis.value),Double(gp.leftTrigger.value))
+                            readings("Right",Double(gp.rightThumbstick.xAxis.value),Double(gp.rightThumbstick.yAxis.value),Double(gp.rightTrigger.value))
+                        } else {Text("Waiting for input")}
+                    }.frame(maxWidth:.infinity,alignment:.leading)
+                }
+                GuideNote(mode == .split ? "Preview of this app’s stick mapping. Hold a pad off center to keep moving or aiming. Lift to return to the stick." : "Both pads control the right stick in this preview. The left stick controls movement.")
+                if let gp=xbox?.extendedGamepad {
+                    let values=[("A",gp.buttonA),("B",gp.buttonB),("X",gp.buttonX),("Y",gp.buttonY),
+                                ("LB",gp.leftShoulder),("RB",gp.rightShoulder),("↑",gp.dpad.up),
+                                ("↓",gp.dpad.down),("←",gp.dpad.left),("→",gp.dpad.right)]
+                    let down=values.filter{$0.1.isPressed}.map{$0.0}
+                    Text("Xbox · " + (down.isEmpty ? "No buttons held":down.joined(separator:"  ·  "))).font(.callout)
+                } else {
+                    GuideNote("No Xbox input available through macOS. Connect or wake the controller to compare sticks, triggers and buttons.")
+                }
+            }
+        }
+    }
+    private func readings(_ side:String,_ x:Double,_ y:Double,_ trigger:Double)->some View {
+        VStack(alignment:.leading,spacing:4) {
+            Text(side).font(.subheadline.bold())
+            Text(String(format:"X %+.2f  Y %+.2f",x,y))
+                .font(.system(size:12,design:.monospaced))
+            ProgressView(value:min(1,max(0,trigger))).tint(guideAccent).accessibilityLabel(side+" trigger")
         }
     }
 }

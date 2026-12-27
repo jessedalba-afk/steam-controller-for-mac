@@ -7,15 +7,17 @@ final class Feedback {
     enum Side: UInt8 {case left, right, both}
     private let queue = DispatchQueue(label:"SteamController.haptics",qos:.userInteractive)
     private var last = [-10.0,-10.0]
-    private var travel = [0.0,0.0]
+    private var quietUntil = [-1.0,-1.0]
     private var start = [CGPoint?](repeating:nil,count:2)
+    private var sample = [CGPoint?](repeating:nil,count:2)
+    private var travel = [0.0,0.0]
     private var previous = -1.0
     var report: (IOReturn)->Void = {_ in}
     static func message(_ side:Side,click:Bool,strength:Double) -> [UInt8] {
         let db = Int8(max(-23,min(6,(-18+22*strength+(click ? 4:-3)).rounded())))
         return [0x82,side.rawValue,click ? 2:1,UInt8(bitPattern:db)]
     }
-    func pulse(_ side:Side,click:Bool,strength:Double,device:IOHIDDevice?) {
+    func pulse(_ side:Side,click:Bool,strength:Double,device:IOHIDDevice?,accepted:(()->Void)?=nil) {
         guard strength > 0,let device else {return}
         let t = now()
         let index = min(1,Int(side.rawValue))
@@ -26,29 +28,39 @@ final class Feedback {
         queue.async { [weak self] in
             guard now()-t < (click ? 0.14:0.05) else {return}
             let result = bytes.withUnsafeBufferPointer { IOHIDDeviceSetReport(device,kIOHIDReportTypeOutput,0x82,$0.baseAddress!,bytes.count) }
-            DispatchQueue.main.async {self?.report(result)}
+            DispatchQueue.main.async {self?.report(result);if result==0 {accepted?()}}
         }
     }
     func reset() {
-        start = [nil,nil];travel = [0,0];previous = -1
+        start = [nil,nil];sample = [nil,nil];travel = [0,0];quietUntil = [-1,-1];previous = -1
     }
     func slide(_ p:Pad,at t:Double,onTick:(Side)->Void) {
-        if t-previous > 0.055 {reset()}
+        if t < previous || t-previous > 0.055 {reset()}
         previous = t
         for i in 0...1 {
             let mask = i == 0 ? 0x2000000:0x200000
             let click = i == 0 ? 0x4000000:0x400000
-            guard p.held(mask), !p.held(click) else {start[i] = nil;travel[i] = 0;continue}
+            if p.held(click) {quietUntil[i] = t + 0.10}
+            guard p.held(mask), t >= quietUntil[i] else {
+                start[i] = nil;sample[i] = nil;travel[i] = 0;continue
+            }
             let point = i == 0 ? CGPoint(x:p.leftX,y:p.scroll) : CGPoint(x:p.px,y:p.py)
-            guard let old = start[i] else {start[i] = point;continue}
+            guard let old = sample[i],let origin = start[i] else {
+                start[i] = point;sample[i] = point;continue
+            }
+            // Count travel around a curve like 0.0.1. Require some net
+            // displacement too, so resting jitter cannot generate ticks.
             let distance = hypot(point.x-old.x,point.y-old.y)
             guard distance >= 0.016 else {continue}
-            start[i] = point
-            travel[i] += distance
-            if travel[i] >= 0.077 {
-                travel[i] = 0
-                onTick(i == 0 ? .left:.right)
+            sample[i] = point
+            if SurfaceMotion.discontinuity(point,distance:distance) {
+                start[i] = point == .zero ? nil:point
+                travel[i] = 0;continue
             }
+            travel[i] = min(0.077,travel[i]+distance)
+            guard travel[i] >= 0.077, hypot(point.x-origin.x,point.y-origin.y) >= 0.052 else {continue}
+            start[i] = point;travel[i] = 0
+            onTick(i == 0 ? .left:.right)
         }
     }
 }

@@ -6,11 +6,49 @@ enum ControllerCommand:Equatable {
     case screenshot, startRecording, stopRecording, game, mute, volume(Int), seek(Bool), help(Bool)
 }
 
+// Keep this latch independent of the shortcuts reset when changing modes.
+struct ControllerSwitchChord {
+    enum Result:Equatable {case pass,toggle,consume}
+    static let buttons=ControllerChords.rear | Physical.start.bit | Physical.select.bit
+    private(set) var releasing=false
+    mutating func sample(_ p:Pad) -> Result {
+        let held=p.bits & Self.buttons
+        if releasing {
+            if held == 0 {releasing=false}
+            return .consume
+        }
+        guard held == Self.buttons else {return .pass}
+        releasing=true
+        return .toggle
+    }
+}
+
+// Give the switch chord 120 ms to form before sending Start, Select or a
+// grip to a game. Sticks, pads, triggers and other buttons pass through.
+struct GameSwitchBuffer {
+    private var deadline:Double?
+    private var pending=0
+    mutating func filter(_ p:Pad,at t:Double) -> (Int,Pad) {
+        let held=p.bits & ControllerSwitchChord.buttons
+        let taps=pending & ~held
+        if held == 0 {
+            self=GameSwitchBuffer()
+            return (taps,p)
+        }
+        if let deadline {
+            if t >= deadline {pending=0;return (taps,p)}
+        } else {deadline=t+0.12}
+        pending=held
+        var filtered=p
+        filtered.bits &= ~ControllerSwitchChord.buttons
+        return (taps,filtered)
+    }
+}
+
 // Physical chords have priority over remaps. A chord owns the participating
 // controls through the final release, including when the buttons lift in turn.
 struct ControllerChords {
     private var pairSince:Double?
-    private var tripleSince:Double?
     private var done=false
     private var audio=false, muted=false
     private var baseline:Double?
@@ -18,40 +56,44 @@ struct ControllerChords {
     private var nextSeek=0.0
     private var side=0
     private var help=false
+    var showingHelp:Bool {help}
     static let rear=0x60180
     var active:Bool {pairSince != nil || audio || help}
     mutating func sample(_ p:Pad, at t:Double, game:Bool, recording:Bool, desktop:Bool) -> ControllerCommand? {
         let pair=p.bits & 0x4040
-        if help || (desktop && p.bits & Self.rear == Self.rear && !p.held(65536)) {
+        if help || (desktop && pairSince == nil && pair == 0 && p.bits & Self.rear == Self.rear && !p.held(65536)) {
             if !help {help=true;return .help(true)}
-            if !p.held(Self.rear) {help=false;return .help(false)}
+            if !p.held(Self.rear) {
+                help=false
+                if pair != 0 {pairSince=t;done=true}
+                return .help(false)
+            }
             return nil
         }
-        if pairSince != nil || pair == 0x4040 {
+        if pairSince != nil || pair == 0x4040 || (pair != 0 && p.bits & Self.rear == Self.rear) {
+            // An interrupted switch or a B press cancels capture through lift.
+            let mixed=p.held(Self.rear | Physical.b.bit)
+            if mixed {done=true}
             if pairSince == nil {
                 pairSince=t
-                if recording {done=true;return .stopRecording}
+                if recording && !done {done=true;return .stopRecording}
             }
             if pair != 0x4040 {
-                let stillB=tripleSince != nil && p.held(2)
-                let take = !done && !game && tripleSince == nil
+                let take = !done && !game
                 done=true
-                if pair == 0 && !stillB {self=ControllerChords()}
+                if pair == 0 && !mixed {self=ControllerChords()}
                 return take ? .screenshot:nil
             }
-            guard !done else {return nil}
-            if p.held(2) {
-                if tripleSince == nil {tripleSince=t}
-                if t-tripleSince! >= 1 {done=true;return .game}
-            } else if tripleSince != nil {done=true}
-            else if !game && t-pairSince! >= 0.8 {done=true;return .startRecording}
+            if !done && !game && t-pairSince! >= 0.8 {done=true;return .startRecording}
             return nil
         }
         let right=p.held(0x200000),left=p.held(0x2000000)
         // A resting thumb must not consume Mission Control or iPad Home.
         guard !game && p.held(65536) else {
             baseline=nil;leftOrigin=nil;side=0
-            if audio && !p.held(16) && !left && !right {self=ControllerChords()}
+            // A held center button must lift before mute can rearm. Touch
+            // alone must never leave ordinary desktop input suppressed.
+            if audio && !p.held(Physical.center.bit) {self=ControllerChords()}
             return nil
         }
         if p.held(16) {
@@ -170,6 +212,7 @@ private struct ControllerHelp:View {
             Divider()
             Text("Steam + •••   Mute     ·     Steam + right pad   Volume     ·     Steam + left pad   Seek     ·     Start + Select   Capture")
                 .font(.system(size:14,weight:.medium))
+            Text("All four grips + Start + Select · Controller / Desktop").font(.system(size:14,weight:.medium))
             Text("Release the four grips to return").foregroundStyle(.secondary)
         }
         .padding(28).frame(width:720,alignment:.leading)

@@ -9,12 +9,12 @@ struct Pad {
     var leftX = 0.0, px = 0.0, py = 0.0, scroll = 0.0
     var lt = 0, rt = 0
     init() {}
-    init?(_ p: UnsafeBufferPointer<UInt8>) {
+    init?(_ p: UnsafeBufferPointer<UInt8>, readMotion:Bool = false) {
         guard p.count >= 30, p[0] == 0x45 || p[0] == 0x42 else { return nil }
         func word(_ i:Int) -> Int { Int(p[i]) | (Int(p[i+1]) << 8) }
         func axis(_ i:Int) -> Double { Double(Int16(truncatingIfNeeded: word(i))) / 32768 }
         bits = word(2) | (word(4) << 16)
-        if p[0] == 0x45 && p.count >= 46 {acceleration=SIMD3(axis(34),axis(36),axis(38))*2}
+        if readMotion && p[0] == 0x45 && p.count >= 46 {acceleration=SIMD3(axis(34),axis(36),axis(38))*2}
         lt = word(6); rt = word(8)
         lx = axis(10); ly = axis(12); rx = axis(14); ry = axis(16)
         leftX = axis(18); scroll = axis(20); px = axis(24); py = axis(26)
@@ -23,7 +23,7 @@ struct Pad {
 }
 
 final class Receiver {
-    let manager = IOHIDManagerCreate(nil,0)
+    private var manager = IOHIDManagerCreate(nil,0)
     var device: IOHIDDevice?
     var receive: (Pad)->Void = {_ in}
     var disconnected: ()->Void = {}
@@ -31,6 +31,7 @@ final class Receiver {
     var last = 0.0
     var opened = false
     var ready = false
+    var readMotion = false
     var samples = 0
     private var originalTicks:Int?
     private var appliedTicks:Int?
@@ -39,12 +40,36 @@ final class Receiver {
     var lastOverride = -100.0
     var conflicts = 0
     var lastAttempt = -100.0
+    private(set) var exclusive=false
+    // Only this manager's two Valve product IDs are eligible. Drop the grab
+    // for native Steam Input, iPad handoff, permission loss or a stalled stream.
+    func gameAccess(_ requested:Bool) -> Bool {
+        if requested == exclusive {return true}
+        guard opened else {return false}
+        // A closed, scheduled manager can reopen successfully yet deliver
+        // no reports. Give each access mode a fresh stream and callbacks.
+        func reconnect(seize:Bool) {
+            IOHIDManagerUnscheduleFromRunLoop(manager,CFRunLoopGetMain(),CFRunLoopMode.commonModes.rawValue)
+            // Retire the old stream on its main run loop before changing owner.
+            IOHIDManagerRegisterInputReportCallback(manager,nil,nil)
+            IOHIDManagerRegisterDeviceMatchingCallback(manager,nil,nil)
+            IOHIDManagerRegisterDeviceRemovalCallback(manager,nil,nil)
+            IOHIDManagerClose(manager,0)
+            manager = IOHIDManagerCreate(nil,0)
+            device=nil;ready=false;opened=false;exclusive=false
+            last=0;lastNative = -100
+            start(seize:seize)
+        }
+        reconnect(seize:requested)
+        if requested && !opened {reconnect(seize:false)}
+        return opened && exclusive == requested
+    }
     func retryOpen() {
         guard !opened && ProcessInfo.processInfo.systemUptime-lastAttempt > 1 else {return}
         lastAttempt = ProcessInfo.processInfo.systemUptime
         opened = IOHIDManagerOpen(manager,0) == 0
     }
-    func start() {
+    func start(seize:Bool=false) {
         IOHIDManagerSetDeviceMatchingMultiple(manager,[0x1303,0x1302].map{["VendorID":0x28de,"ProductID":$0]} as CFArray)
         let context = Unmanaged.passUnretained(self).toOpaque()
         IOHIDManagerRegisterDeviceMatchingCallback(manager,{ctx,result,_,device in
@@ -55,7 +80,7 @@ final class Receiver {
             let r = Unmanaged<Receiver>.fromOpaque(ctx!).takeUnretainedValue()
             if let old = r.device, CFEqual(old,device) {
                 r.originalTicks = nil; r.appliedTicks = nil
-                r.device = nil; r.last = 0; r.ready = false; r.battery = nil; r.disconnected()
+                r.device = nil; r.last = 0; r.lastNative = -100; r.ready = false; r.battery = nil; r.disconnected()
             }
         },context)
         IOHIDManagerRegisterInputReportCallback(manager,{ctx,result,_,_,id,p,n in
@@ -67,14 +92,18 @@ final class Receiver {
                 if r.ready && r.lastNative-r.lastOverride > 0.15 {r.conflicts += 1}
             }
             if id == 0x43 && n >= 3 && p[2] <= 100 { r.battery = Int(p[2]) }
-            if let pad = Pad(UnsafeBufferPointer(start:p,count:n)) {
+            if let pad = Pad(UnsafeBufferPointer(start:p,count:n),readMotion:r.readMotion) {
                 r.samples += 1
                 r.last = ProcessInfo.processInfo.systemUptime
                 r.receive(pad)
             }
         },context)
         IOHIDManagerScheduleWithRunLoop(manager,CFRunLoopGetMain(),CFRunLoopMode.commonModes.rawValue)
-        opened = IOHIDManagerOpen(manager,0) == 0
+        opened = IOHIDManagerOpen(manager,seize ? IOOptionBits(kIOHIDOptionsTypeSeizeDevice):0) == kIOReturnSuccess
+        exclusive = opened && seize
+        if opened, device == nil, let devices = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice> {
+            device = devices.first
+        }
     }
     // Temporary desktop-emulation override. Firmware restores it when heartbeats stop.
     func heartbeat() {
@@ -282,16 +311,17 @@ struct PointerHandoff {
 // Universal Control does not publish a target-device API. A cursor hidden in
 // the middle of a Mac display (e.g. while typing) is still local.
 enum Target {
-    typealias Visible = @convention(c) () -> Bool
-    static let visible = dlsym(UnsafeMutableRawPointer(bitPattern:-2),"CGCursorIsVisible").map {
+    typealias Visible = @convention(c) () -> UInt32
+    private static let visibility = dlsym(UnsafeMutableRawPointer(bitPattern:-2),"CGCursorIsVisible").map {
         unsafeBitCast($0,to:Visible.self)
     }
+    static func visible() -> Bool? {visibility.map { $0() != 0 }}
     static func remote(_ point:CGPoint,_ frames:[CGRect],_ shown:Bool) -> Bool {
         guard !frames.isEmpty else { return false }
         return !shown && !frames.contains(where:{$0.insetBy(dx:7,dy:7).contains(point)})
     }
     static var iPad:Bool {
-        remote(NSEvent.mouseLocation,NSScreen.screens.map(\.frame),visible?() ?? true)
+        remote(NSEvent.mouseLocation,NSScreen.screens.map(\.frame),visible() ?? true)
     }
 }
 
@@ -343,6 +373,11 @@ extension Mac {
 
 // No inertial tail or delayed averaging. Each sample is consumed at most once.
 struct SurfaceMotion {
+    // Some reports clear the coordinates before clearing the touch bit.
+    // Never turn that reset or a large gap in a stroke into a flick.
+    static func discontinuity(_ point:CGPoint,distance:Double) -> Bool {
+        distance > 0.40 || (point == .zero && distance > 0.05)
+    }
     private var anchor:CGPoint?
     private var lastTime = 0.0
     private var remainder = CGPoint.zero
@@ -356,9 +391,16 @@ struct SurfaceMotion {
         let click = p.held(0x400000)
         let dt = t-lastTime
         defer {lastTime = t;lastSample = point;pressed = click}
-        guard let start = anchor, let sample = lastSample, dt < 0.055, click == pressed else {
+        guard let start = anchor, let sample = lastSample, dt >= 0, dt < 0.055, click == pressed else {
             anchor = point;remainder = .zero;lastMotion = -100
             dragOrigin = click ? point:nil
+            return .zero
+        }
+        let raw = hypot(point.x-sample.x,point.y-sample.y)
+        if Self.discontinuity(point,distance:raw) {
+            anchor = point == .zero ? nil:point
+            dragOrigin = click ? point:nil
+            remainder = .zero;lastMotion = -100
             return .zero
         }
         if let origin = dragOrigin {
@@ -368,17 +410,18 @@ struct SurfaceMotion {
         }
         let x = point.x-start.x, y = point.y-start.y
         let distance = hypot(x,y)
-        let raw = hypot(point.x-sample.x,point.y-sample.y)
         guard raw > 0.00001, distance > (t-lastMotion < 0.036 ? 0.008:0.013) else {return .zero}
         anchor = point
-        if distance > 0.75 {remainder = .zero;lastMotion = -100;return .zero}
         lastMotion = t
         // Slow input uses a low gain, then continuously ramps up for broad swipes.
         // Distance is measured in normalized pad units at 15 ms per sample.
         let velocity = raw*0.015/min(0.019,max(0.012,dt))
         let fraction = min(1,max(0,(velocity-0.010)/0.084))
         let gain = (95+625*fraction*fraction*(3-2*fraction))*speed*(p.held(32) ? 0.35:1)
-        let dx = x*gain + remainder.x, dy = y*gain + remainder.y
+        // Keep the original acceleration curve for normal movement. Limit
+        // unusually large single reports without queuing motion after lift.
+        let scale = min(1,0.16/distance)
+        let dx = x*gain*scale + remainder.x, dy = y*gain*scale + remainder.y
         let step = CGPoint(x:dx.rounded(),y:dy.rounded())
         remainder = CGPoint(x:dx-step.x,y:dy-step.y)
         return step
@@ -613,4 +656,90 @@ struct FeedScroll {
         due=time+(time-began>1.0 ? 0.022:0.032)
         return .scroll(Self.wheel(down:direction==1024))
     }
+}
+
+// A single stream of vertical pixel deltas for the desktop. Re-anchor on
+// gaps and click recoil so a fresh touch cannot replay the previous swipe.
+struct DesktopWheel {
+    private var anchor:Double?
+    private var last=0.0
+    private var direction=0.0
+    private var carry=0.0
+    private var settleUntil=0.0
+    mutating func sample(_ input:Pad,at t:Double,speed:Double) -> Double {
+        defer {last=t}
+        if input.held(0x4000000) {settleUntil=t+0.075}
+        guard input.held(0x2000000), t>=settleUntil else {
+            anchor=nil;direction=0;carry=0;return 0
+        }
+        guard let start=anchor,t-last<0.075 else {
+            anchor=input.scroll;direction=0;carry=0;return 0
+        }
+        let d=input.scroll-start
+        if abs(d)>0.6 {anchor=input.scroll;direction=0;carry=0;return 0}
+        let reversing=direction*d<0
+        guard abs(d) >= (reversing ? 0.027:direction==0 ? 0.016:0.006) else {return 0}
+        if reversing {carry=0}
+        anchor=input.scroll
+        direction=d.sign == .minus ? -1:1
+        let raw=d*460*speed+carry
+        let step=raw.rounded(.towardZero)
+        carry=raw-step
+        return max(-70,min(70,step))
+    }
+}
+
+// Steam can keep publishing a virtual mouse and keyboard after the physical
+// controller changes owner. Match only Valve's virtual desktop outputs.
+// There is no input callback on this manager. Never read typed keys.
+final class SteamDesktopGuard {
+    static let match:[[String:Any]] = [
+        ["VendorID":0x28de,"ProductID":0x1146,"Transport":"Virtual","PrimaryUsagePage":1,"PrimaryUsage":2],
+        ["VendorID":0x28de,"ProductID":0x1147,"Transport":"Virtual","PrimaryUsagePage":1,"PrimaryUsage":6]
+    ]
+    private var managers=[Int:IOHIDManager]()
+    private var nextAttempt=0.0
+    private(set) var shared=false
+    var onConflict:()->Void = {}
+    static func safeToReserve(_ physical:Pad, swallowingSteam:Bool) -> Bool {
+        // Use the same button and trigger release thresholds as profile changes.
+        // Resting a thumb on a stick or pad must not delay desktop ownership.
+        !swallowingSteam && !physical.held(0x0ccfffff) && physical.lt < 4000 && physical.rt < 4000
+    }
+    static func wanted(priority:Bool,permitted:Bool,receiving:Bool,native:Bool,remote:Bool,exclusive:Bool)->Bool {
+        // Steam's virtual devices can also carry events from other controllers.
+        priority && permitted && receiving && !native && !remote && !exclusive
+    }
+    func update(wanted:Bool,at time:Double) {
+        guard wanted else {
+            if !managers.isEmpty {close()}
+            shared=false;nextAttempt=0
+            return
+        }
+        guard managers.count<Self.match.count,time>=nextAttempt else {return}
+        nextAttempt=time+8
+        // One rejected device must not release the other. In particular,
+        // a protected keyboard should never enable a second scroll stream.
+        for (index,match) in Self.match.enumerated() where managers[index] == nil {
+            let m=IOHIDManagerCreate(nil,0)
+            IOHIDManagerSetDeviceMatching(m,match as CFDictionary)
+            IOHIDManagerScheduleWithRunLoop(m,CFRunLoopGetMain(),CFRunLoopMode.commonModes.rawValue)
+            if IOHIDManagerOpen(m,IOOptionBits(kIOHIDOptionsTypeSeizeDevice)) == kIOReturnSuccess {
+                managers[index]=m
+            } else {
+                stop(m)
+            }
+        }
+        if managers.count<Self.match.count && !shared {onConflict()}
+        shared=managers.count<Self.match.count
+    }
+    private func stop(_ m:IOHIDManager) {
+        IOHIDManagerUnscheduleFromRunLoop(m,CFRunLoopGetMain(),CFRunLoopMode.commonModes.rawValue)
+        IOHIDManagerClose(m,0)
+    }
+    private func close() {
+        for m in managers.values {stop(m)}
+        managers.removeAll()
+    }
+    deinit {close()}
 }

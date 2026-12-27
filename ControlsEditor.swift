@@ -29,7 +29,7 @@ struct ControlsEditor:View {
                 ForEach(Profile.allCases,id:\.self) { p in
                     Label(p.rawValue,systemImage:p.symbol).tag(p)
                 }
-            }.labelsHidden().pickerStyle(.segmented).tint(Color(white:0.42)).controlSize(.large)
+            }.labelsHidden().pickerStyle(.segmented).tint(guideAccent.opacity(0.32)).controlSize(.large)
             .frame(maxWidth:.infinity)
             .onChange(of:profile) {_,_ in
                 filter=""
@@ -37,6 +37,9 @@ struct ControlsEditor:View {
                 customizedOnly=false
             }
             if (profile == .mac || profile == .ipad) && query.isEmpty && !customizedOnly {navigation}
+            if profile == .game {
+                GuideNote("Your bindings override Steam layouts. Steam always releases the game. Choose a keyboard key to hold it while a button is down.")
+            }
             tools
             let matches=groups.filter{!buttons(in:$0).isEmpty}
             if matches.isEmpty {
@@ -59,7 +62,7 @@ struct ControlsEditor:View {
                     }
                 }
             }
-            Label("Changes save automatically. Hold Start + Select + B to leave Game mode.",systemImage:"checkmark.circle")
+            Label("Changes save automatically. Press Steam to leave a game.",systemImage:"checkmark.circle")
                 .font(.callout).foregroundStyle(.secondary)
         }
     }
@@ -72,7 +75,7 @@ struct ControlsEditor:View {
                 if profile == .mac {
                     Picker("Mac navigation",selection:$o.macDpad) {
                         ForEach(MacDpad.allCases,id:\.self) {Text($0.rawValue).tag($0)}
-                    }.labelsHidden().pickerStyle(.segmented).tint(Color(white:0.42)).frame(width:264)
+                    }.labelsHidden().pickerStyle(.segmented).tint(guideAccent.opacity(0.32)).frame(width:264)
                 } else {
                     Text("Full Keyboard Access").foregroundStyle(.secondary)
                 }
@@ -145,6 +148,13 @@ struct ControlsEditor:View {
             Menu {
                 Button("Use default"){assign(b,nil)}.disabled(!custom)
                 Button("Unassigned"){assign(b,.off)}
+                if profile == .game {
+                    Menu("Keyboard key") {
+                        ForEach(GameKey.allCases,id:\.self) {key in
+                            Button(key.rawValue){assign(b,.gameKey(key))}
+                        }
+                    }
+                }
                 Divider()
                 ForEach(destinations.indices,id:\.self) {i in
                     let group=destinations[i]
@@ -172,6 +182,7 @@ struct ControlsEditor:View {
                     .background(custom ? guideAccent.opacity(0.16):Color.white.opacity(0.065),in:RoundedRectangle(cornerRadius:8))
                     .contentShape(Rectangle())
             }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .disabled(profile == .game && b == .steam)
                 .accessibilityLabel("Assign "+b.name).accessibilityValue(title(b))
         }
     }
@@ -196,7 +207,7 @@ struct ControlsEditor:View {
         case .game:
             groups=[
                 ("Gameplay",[.a,.b,.x,.y,.lb,.rb,.l3,.r3,.l4,.l5,.up,.right,.down,.left,.select,.start]),
-                ("Pointer and system",[.lt,.rt,.leftPad,.rightPad,.steam,.center])
+                ("Pointer and system",[.lt,.rt,.leftPad,.rightPad,.center])
             ]
         }
         var seen=Set<String>()

@@ -62,6 +62,17 @@ else
     ./Release/sparkle.sh "$tmp/sdk"
     mv "$tmp/sdk/Sparkle.framework" "$app/Contents/Frameworks/"
     cp "$tmp/sdk/LICENSE" "$app/Contents/Resources/Sparkle-LICENSE.txt"
+    # Optional SDL game client for comparing physical controllers. Keep the
+    # desktop app independent from SDL if the SDK isn't installed.
+    sdl="${ORBIT_SDL_PREFIX:-/opt/homebrew/opt/sdl3}"
+    if [[ -f "$sdl/lib/libSDL3.0.dylib" && -f "$sdl/LICENSE.txt" ]]; then
+        dylib="$app/Contents/Frameworks/libSDL3.0.dylib"
+        cp "$sdl/lib/libSDL3.0.dylib" "$dylib"
+        chmod u+w "$dylib"
+        install_name_tool -id '@rpath/libSDL3.0.dylib' "$dylib"
+        codesign --force --sign - "$dylib"
+        cp "$sdl/LICENSE.txt" "$app/Contents/Resources/SDL3-LICENSE.txt"
+    fi
     cp docs/Setup.md "$app/Contents/Resources/Setup.md"
     swift Icon.swift "$tmp/$name.iconset"
     cp "$tmp/Trackpads.png" "$app/Contents/Resources/Trackpads.png"
@@ -70,7 +81,7 @@ else
     swiftc -O -target "$(uname -m)-apple-macos14.0" -import-objc-header Controller.h \
         -F "$app/Contents/Frameworks" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
         PadBridge.swift Input.swift Bindings.swift FocusNavigation.swift DockNavigation.swift TextFieldClick.swift \
-        KeyboardPlacement.swift PadGesture.swift Shake.swift Feedback.swift Orbit.swift Theme.swift Sessions.swift \
+        KeyboardPlacement.swift PadGesture.swift Shake.swift Feedback.swift Orbit.swift Theme.swift GameCapture.swift GameOutput.swift SteamLayouts.swift Sessions.swift \
         ControlsEditor.swift Profiles.swift Shortcuts.swift Capture.swift Updates.swift SetupWizard.swift \
         Views.swift Menu.swift main.swift -o "$app/Contents/MacOS/$name"
 fi
@@ -84,8 +95,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>NSHumanReadableCopyright</key><string>Made by Jesse Dalba</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>32</string>
-<key>CFBundleShortVersionString</key><string>0.0.1</string>
+<key>CFBundleVersion</key><string>42</string>
+<key>CFBundleShortVersionString</key><string>0.0.2</string>
 $usage
 </dict></plist>
 PLIST

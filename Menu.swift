@@ -33,7 +33,7 @@ private struct ControllerStatusCard:View {
                     .accessibilityHidden(true)
                 VStack(alignment:.leading,spacing:4) {
                     Text(name).font(.system(size:14,weight:.semibold))
-                    Text(detail).font(.system(size:12)).foregroundStyle(.secondary)
+                    Text(detail).font(.system(size:12)).foregroundStyle(.secondary).lineLimit(2)
                 }
                 Spacer(minLength:0)
                 if let battery {
@@ -52,7 +52,8 @@ private struct ControllerStatusCard:View {
                     .font(.system(size:12,weight:.medium))
                     .padding(.bottom,6)
             }
-        }.padding(.horizontal,12).padding(.vertical,4)
+        }.padding(.horizontal,12).padding(.vertical,8)
+            .background(guideAccent.opacity(0.09),in:RoundedRectangle(cornerRadius:12))
             .frame(width:305,alignment:.leading)
             .accessibilityElement(children:.combine)
     }
@@ -85,7 +86,7 @@ extension App:NSMenuDelegate {
     }
 
     func menuNeedsUpdate(_ menu:NSMenu) {
-        let mode=orbit.layer == .desk ? (orbit.iPadTarget ? "iPad":"Mac"):orbit.layer.rawValue
+        let mode=orbit.layer == .desk ? (orbit.iPadTarget ? "iPad":"Mac"):orbit.sessionLabel
         let detail = !orbit.permissionsOK ? "Controller access needed":orbit.live ? mode+"  ·  "+orbit.transport:"Disconnected"
         let recording=(orbit.capture.recordingPending || orbit.capture.isRecording) ? orbit.capture.status:nil
         Self.fillMenu(menu,target:self,detail:detail,battery:orbit.live ? orbit.hid.battery:nil,recording:recording,
@@ -109,6 +110,21 @@ extension App:NSMenuDelegate {
             entry.image=NSImage(systemSymbolName:symbol,accessibilityDescription:nil)
             menu.addItem(entry)
         }
+        if let app=target {
+            command(app.orbit.controllerModeOn ? "Use desktop":"Use controller","gamecontroller.fill",24,key:"")
+            menu.item(withTag:24)?.toolTip="L4 + L5 + R4 + R5 + Start + Select"
+            menu.item(withTag:24)?.isEnabled=app.orbit.permissionsOK
+            command("Override Steam","shield.lefthalf.filled",21,key:"")
+            menu.item(withTag:21)?.state=app.orbit.priorityInput ? .on:.off
+            command("Automatic switching","arrow.left.arrow.right",25,key:"")
+            menu.item(withTag:25)?.state=app.orbit.automaticGames ? .on:.off
+            if app.orbit.automaticGames {
+                command("Rampage/Unreal","play.rectangle",22,key:"")
+                menu.item(withTag:22)?.state=app.orbit.rampageAuto ? .on:.off
+            }
+            command("Gaming settings…","gamecontroller",23,key:"")
+            menu.addItem(.separator())
+        }
         command(finding ? "Stop tune":"Find controller",finding ? "stop.circle":"waveform",11,key:"")
         menu.item(withTag:11)?.isEnabled = finding || canFind
         menu.item(withTag:11)?.toolTip = finding ? "Stop the controller tune" :
@@ -119,6 +135,11 @@ extension App:NSMenuDelegate {
 
     @objc private func menuAction(_ sender:NSMenuItem) {
         switch sender.tag {
+        case 24:orbit.toggleControllerMode()
+        case 25:orbit.automaticGames.toggle()
+        case 21:orbit.priorityInput.toggle()
+        case 22:orbit.rampageAuto.toggle()
+        case 23:orbit.page=2;orbit.showSetup=false;openGuide()
         case 11:orbit.findController()
         case 9:
             orbit.page=4

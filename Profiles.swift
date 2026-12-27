@@ -37,7 +37,7 @@ struct ControllerProfile: Codable, Equatable {
         "noTexture": (\.texture,true,true), "compact": (\.compact,false,false),
         "auto": (\.auto,false,true), "dpadOnly": (\.dpadOnly,false,false),
         "fullPads": (\.fullPads,false,false), "twoPadGestures": (\.gestures,false,false),
-        "disableShake": (\.shakeEnabled,true,true), "ipadBBack": (\.miniPlayer,true,true)
+        "disableShake": (\.shakeEnabled,true,false), "ipadBBack": (\.miniPlayer,true,true)
     ]
     private static let sliders: [String:Slider] = [
         "speed": (\.speed,0.3...2.5,Orbit.defaultStickSpeed),
@@ -83,6 +83,7 @@ struct ControllerProfile: Codable, Equatable {
         }
         for (mode,changes) in bindings.changes {
             for action in changes.values {
+                if case .gameKey=action, mode != .game {throw ProfileError.invalid}
                 if case .extra(let shortcut)=action, !Extra.options(mode).contains(shortcut) {
                     throw ProfileError.invalid
                 }

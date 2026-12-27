@@ -32,7 +32,7 @@ struct SetupWizard: View {
     @State private var step = Step.connect
     @State private var error = ""
     @State private var tried = false
-    private let secondary = Color(white: 0.73)
+    private let secondary = GuideColors.secondary
     private let line = Color.white.opacity(0.1)
 
     var body: some View {
@@ -90,9 +90,9 @@ struct SetupWizard: View {
             }.padding(.horizontal, 32)
         }
         .frame(minWidth: 860, idealWidth: 930, maxWidth: .infinity, minHeight: 550, idealHeight: 664, maxHeight: .infinity)
-        .background(Color(white: 0.095))
+        .background(GuideColors.background)
         .font(.system(size: 14)).foregroundStyle(Color(white: 0.95))
-        .preferredColorScheme(.dark).tint(Color(white: 0.75))
+        .preferredColorScheme(.dark).tint(guideAccent)
         .onDisappear { endTest() }
     }
 
@@ -122,7 +122,7 @@ struct SetupWizard: View {
                     }
                     .padding(.horizontal, 10).frame(height: 39)
                     .foregroundStyle(selected ? Color.white : Color(white: 0.76))
-                    .background(selected ? Color.white.opacity(0.145) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                    .background(selected ? guideAccent.opacity(0.15) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
                     .contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
             }
@@ -132,7 +132,7 @@ struct SetupWizard: View {
             }.buttonStyle(SetupAction()).help("Open the detailed guide in TextEdit")
         }
         .padding(.horizontal, 20).padding(.top, 17).padding(.bottom, 20)
-        .background(Color(white: 0.073))
+        .background(GuideColors.sidebar)
     }
 
     private func complete(_ page: Step) -> Bool {
@@ -239,7 +239,7 @@ struct SetupWizard: View {
                 Divider()
                 shortcut("Start + Select", "Tap together for a screenshot. Hold for 0.8 seconds to record. Press both again to stop.")
                 Divider()
-                shortcut("Start + Select + B", "Hold for one second to switch between desktop controls and native Game mode.")
+                shortcut("L4 + L5 + R4 + R5 + Start + Select", "Press all six at once to switch between Controller and Desktop. Press Steam to send Escape.")
             }
             note("Captures use your Mac display and save to Movies / Steam Controller. macOS may ask for Screen Recording access on first use. Recordings are silent.")
         }
@@ -333,7 +333,7 @@ private struct SetupAction: ButtonStyle {
         configuration.label.font(.system(size: 13, weight: .semibold))
             .padding(.horizontal, 15).frame(height: 35)
             .foregroundStyle(primary ? Color.black : Color.white)
-            .background(primary ? Color(white: 0.95) : Color.white.opacity(hovering ? 0.16 : 0.09), in: RoundedRectangle(cornerRadius: 8))
+            .background(primary ? guideAccent : Color.white.opacity(hovering ? 0.16 : 0.09), in: RoundedRectangle(cornerRadius: 8))
             .opacity(!enabled ? 0.5 : configuration.isPressed ? 0.72 : 1)
             .contentShape(Rectangle()).onHover { hovering = $0 }
     }

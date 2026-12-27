@@ -249,10 +249,10 @@ final class App:NSObject, NSApplicationDelegate, NSWindowDelegate {
     var stick = Pad()
     stick.lx = -0.9;stick.ry = 0.9
     o.input(stick);o.input(stick)
-    precondition(o.col == 3 && sent == [126])
+    precondition(o.col == 4 && sent.isEmpty)
     stick.lx = 0;stick.ry = 0;stick.rx = 0.9
     o.input(stick);o.input(Pad())
-    precondition(sent == [126,124] && o.caret == 0)
+    precondition(sent.isEmpty)
     var bytes = [UInt8](repeating:0,count:46)
     bytes[0] = 0x45;bytes[5] = 0x02;bytes[4] = 0x20
     bytes[19] = 0xc0;bytes[21] = 0x20
