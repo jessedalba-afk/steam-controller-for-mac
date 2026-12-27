@@ -1,10 +1,10 @@
 #!/bin/zsh
 # Stage a single signed release locally. Nothing is uploaded.
-# Usage: ./Release/feed.sh Builds/Steam-Controller-for-Mac-0.0.1.dmg v0.0.1
+# Usage: ./Release/feed.sh Builds/Steam-Controller-for-Mac-0.0.2.dmg v0.0.2
 set -eu
 setopt pipefail
 if (( $# < 2 || $# > 3 )); then
-    print -u2 'Usage: ./Release/feed.sh app.dmg v0.0.1 [output/appcast.xml]'
+    print -u2 'Usage: ./Release/feed.sh app.dmg v0.0.2 [output/appcast.xml]'
     exit 2
 fi
 image=${1:a}
